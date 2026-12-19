@@ -1,0 +1,468 @@
+extends Node
+## Autoload "Assets": every replaceable asset goes through here.
+##
+##   assets/sprites/<slot>.png   images (see procedural_art.gd PARTS for slot list,
+##                               or assets/ASSETS.md). Missing file -> built-in vector art.
+##   assets/sfx/<name>.wav|ogg   sound effects. Missing file -> silent.
+##   assets/fonts/title.ttf|otf  menu title / big text font
+##   assets/fonts/ui.ttf|otf     everything else (missing -> Godot default font)
+##   assets/theme.json           colours, sizes, texts
+##   assets/gameplay.json        tuning: difficulty, power-ups, player, sync
+## Any key left out of the JSON files falls back to the defaults below.
+
+const ProceduralArt = preload("res://scripts/procedural_art.gd")
+const DIR := "res://assets"
+
+const DEFAULT_THEME := {
+	"title": "HELLBEAT NEBULA",
+	"subtitle": "dodge the music  ·  catch power-ups on the beat",
+	"colors": {
+		"background": "#000000",
+		"stars": "#dde6ff",
+		"laser_tint": "#ffffff",
+		"spark_hit": "#ff4f9a",
+		"spark_graze": "#ffffff",
+		"damage_flash": "#ff1a33",
+		"panel_bg": "#05030d",
+		"panel_border": "#7f40e6",
+		"highway_bg": "#0f0820",
+		"lane_lines": "#664db3",
+		"beat_line": "#9980ff",
+		"hit_line": "#ffffff",
+		"power_speed": "#ffd933",
+		"power_hp": "#59ff73",
+		"power_shield": "#59a6ff",
+		"power_regen": "#ff66cc",
+		"text": "#e6ebff",
+		"text_dim": "#a699d9",
+		"accent": "#b366ff",
+		"title": "#bff2ff",
+		"title_outline": "#8c1acc",
+		"subtitle": "#ff80d9",
+		"hp_full": "#4dff80",
+		"hp_low": "#ff334d",
+		"boss_hp": "#ff4fa8", "boss_hp_bg": "#2a0f3a", "warning": "#ff3355", "warning_text": "#ffe14a",
+		"combo": "#7dffd6", "offbeat": "#ff5577", "beat_ring": "#7dffd6",
+	},
+	"sizes": {
+		"bullet_kick": 14.0, "bullet_snare": 12.0, "bullet_tom": 11.0, "bullet_crash": 13.0,
+		"bullet_lead": 6.5, "bullet_lead2": 6.5, "bullet_harmony": 5.0, "bullet_player": 6.5, "minion_scale": 1.0,
+		"laser_width": 20.0, "boss_scale": 1.0, "ship_scale": 1.0, "star_count": 260,
+	},
+	"sfx_volume_db": -4.0,
+	"music_volume_db": 0.0,
+	# sounds listed here never play (firing sounds are off so they don't fight the music)
+	"sfx_muted": ["shot_drum", "laser_charge", "graze", "player_shot", "offbeat", "minion_hit", "minion_die", "boss_hit"],
+	"bullet_style": "energy",
+	"laser_style": "energy",
+	"energy_colors": {
+		"bullet_kick": ["#fff3c4", "#ff9a2e", "#ff3a1a"],
+		"bullet_snare": ["#ffe0ea", "#ff4a6e", "#c0103a"],
+		"bullet_tom": ["#fff0c8", "#ffb347", "#ff6a10"],
+		"bullet_crash": ["#fffbe6", "#ffe14a", "#ffa000"],
+		"bullet_lead": ["#e9ffff", "#48e6ff", "#2a6bff"],
+		"bullet_lead2": ["#ffe9fb", "#ff62e2", "#9a24ff"],
+		"bullet_harmony": ["#f3ecff", "#a98bff", "#5534d6"],
+		"bullet_player": ["#f0fffb", "#7dffd6", "#18b4ff"],
+	},
+	"laser_colors": {"core_color": "#fff6fb", "inner_color": "#ff4fa8", "outer_color": "#8a1aff", "warn_color": "#ff3f7f"},
+	"energy_fx": {"glow": 1.0, "halo_falloff": 1.15, "motes": 6, "mote_brightness": 0.9, "mote_size_px": 1.7,
+		"flicker": 0.12, "wobble": 1.0, "laser_flow_speed": 1.0, "laser_sparks": 1.0, "laser_glow": 1.0},
+}
+
+const DEFAULT_GAMEPLAY := {
+	"_comment": "Gameplay tuning. Delete a key to use the built-in default.",
+	"player": {
+		"hp": 100,
+		"speed": 300,
+		"focus_multiplier": 0.42,
+		"hitbox_radius": 4,
+		"invulnerable_after_hit": 0.7
+	},
+	"powerups": {
+		"_comment": "interval_seconds = [min, max] gap between power-up notes per difficulty (harder = fewer). Notes always land on a beat.",
+		"interval_seconds": {
+			"easy": [
+				2.0,
+				3.5
+			],
+			"normal": [
+				2.5,
+				4.5
+			],
+			"hard": [
+				3.5,
+				6.0
+			]
+		},
+		"hit_window_ms": 130,
+		"perfect_window_ms": 50,
+		"speed_per_stack": 0.1,
+		"heal": 25,
+		"max_hp_bonus_when_full": 10,
+		"max_hp_cap": 200,
+		"shield_per_stack": 0.08,
+		"regen_per_stack": 0.6,
+		"max_stacks": 5
+	},
+	"difficulty": {
+		"_comment": "grid = note value every enemy shot is locked to (4 = 1/4 notes, 8 = 1/8, 16 = 1/16). thirty_second_echoes: in the song's most intense bars, lead shots get a 1/32 follow-up. laser_warning_beats / lead_in_beats are in beats. fire_window_ms = how close to the grid your Space press must be.",
+		"easy": {
+			"grid": 4,
+			"thirty_second_echoes": false,
+			"bullet_speed": 0.8,
+			"damage": 0.6,
+			"laser_warning_beats": 2.0,
+			"extra_shots": false,
+			"lead_in_beats": 8,
+			"fire_window_ms": 120
+		},
+		"normal": {
+			"grid": 8,
+			"thirty_second_echoes": false,
+			"bullet_speed": 1.0,
+			"damage": 1.0,
+			"laser_warning_beats": 1.5,
+			"extra_shots": false,
+			"lead_in_beats": 8,
+			"fire_window_ms": 95
+		},
+		"hard": {
+			"grid": 16,
+			"thirty_second_echoes": true,
+			"bullet_speed": 1.15,
+			"damage": 1.3,
+			"laser_warning_beats": 1.0,
+			"extra_shots": true,
+			"lead_in_beats": 4,
+			"fire_window_ms": 75
+		}
+	},
+	"sync": {
+		"scale_bullet_speed_with_bpm": true,
+		"reference_bpm": 130,
+		"lane_scroll_beats": 4,
+		"quantize_wav_analysis": true,
+		"quantize_tolerance_ms": 45,
+		"intense_bar_fraction": 0.2
+	},
+	"damage": {
+		"_comment": "25% lower than the first prototype.",
+		"bullet": 6,
+		"harmony": 4.5,
+		"kick": 12,
+		"snare": 10.5,
+		"tom": 9,
+		"crash": 10.5,
+		"laser_per_second": 34,
+		"special_orb": 10,
+		"special_laser_per_second": 34,
+		"minion_bullet": 4.5,
+		"minion_contact": 12
+	},
+	"weapon": {
+		"_comment": "Space fires only when pressed on the beat grid. rate levels: 0 = 1/4 notes, 1 = 1/8, 2 = 1/16, 3 = 1/32. Upgrades drop from minions.",
+		"start_rate_level": 0,
+		"shot_speed": 640,
+		"shot_radius": 5,
+		"base_damage": 1.0,
+		"combo_bonus_at": 8,
+		"combo_bonus": 1.5,
+		"split_spread_deg": 8,
+		"max_levels": {
+			"rate": 3,
+			"power": 5,
+			"split": 2,
+			"speed": 3,
+			"pierce": 1
+		},
+		"power_per_level": 0.5,
+		"speed_per_level": 0.25
+	},
+	"minions": {
+		"_comment": "Little aliens launched from the boss's claws on bar downbeats. They shoot on the beat and drop weapon upgrades.",
+		"every_bars": {
+			"easy": 4,
+			"normal": 3,
+			"hard": 2
+		},
+		"hp": {
+			"easy": 2,
+			"normal": 3,
+			"hard": 4
+		},
+		"fire_every_beats": {
+			"easy": 4,
+			"normal": 2,
+			"hard": 1
+		},
+		"drop_chance": 0.65,
+		"speed": 70,
+		"score": 200
+	},
+	"boss": {
+		"name": "HIVE OVERMIND",
+		"hp_per_minute": {"easy": 140, "normal": 200, "hard": 280},
+		"eye_crit_multiplier": 2.0,
+		"stagger_bars": 1,
+		"stagger_score": 3000,
+		"score_per_damage": 10
+	},
+	"specials": {
+		"_comment": "Special attacks: on the last bar of every `every_bars` section, plus up to `max_extra` high-contrast moments found by the structure analysis. Each is announced one bar ahead.",
+		"every_bars": 32,
+		"use_structure": true,
+		"max_extra": 3,
+		"min_gap_bars": 8,
+		"types": [
+			"nova",
+			"cross",
+			"rain",
+			"swarm",
+			"spiral"
+		]
+	}
+}
+
+var theme_cfg := {}
+var gameplay := {}
+var title_font: Font
+var ui_font: Font
+var _tex := {}
+var _sfx := {}
+var _players: Array = []
+var _last_play := {}
+var _muted := {}
+
+## Mixer: linear 0..1 per bus, saved to user://settings.cfg
+const BUSES := ["Master", "Music", "SFX"]
+const SETTINGS_PATH := "user://settings.cfg"
+var volumes := {"Master": 1.0, "Music": 0.85, "SFX": 0.8}
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	reload()
+	_setup_buses()
+	_load_settings()
+	for i in 12:
+		var p := AudioStreamPlayer.new()
+		p.bus = "SFX"
+		add_child(p)
+		_players.append(p)
+
+
+func reload() -> void:
+	_tex.clear()
+	_sfx.clear()
+	theme_cfg = _merge(DEFAULT_THEME.duplicate(true), _read_json(DIR.path_join("theme.json")))
+	gameplay = _merge(DEFAULT_GAMEPLAY.duplicate(true), _read_json(DIR.path_join("gameplay.json")))
+	_muted.clear()
+	for n in theme_cfg.get("sfx_muted", []):
+		_muted[String(n)] = true
+	title_font = _font("title")
+	ui_font = _font("ui")
+	if ui_font == null:
+		ui_font = ThemeDB.fallback_font
+
+
+# ---------------------------------------------------------------- lookups
+func color(key: String) -> Color:
+	var v = theme_cfg.colors.get(key, "#ff00ff")
+	return Color.html(v) if v is String else Color.MAGENTA
+
+
+func size(key: String) -> float:
+	return float(theme_cfg.sizes.get(key, 1.0))
+
+
+func gp(section: String, key: String, fallback = null):
+	return gameplay.get(section, {}).get(key, fallback)
+
+
+func diff(level: int) -> Dictionary:
+	var key: String = ["easy", "normal", "hard"][clampi(level, 0, 2)]
+	return gameplay.difficulty[key]
+
+
+## Texture for a sprite slot, or null (caller then draws the built-in art).
+func tex(slot: String) -> Texture2D:
+	if _tex.has(slot):
+		return _tex[slot]
+	var t: Texture2D = null
+	var p := DIR.path_join("sprites/%s.png" % slot)
+	if ResourceLoader.exists(p):
+		t = load(p)
+	_tex[slot] = t
+	return t
+
+
+## Draws a slot on `ci` at the current draw transform, anchored like the built-in art.
+## Replacement images are stretched to the slot's nominal size (so hi-res art works).
+func draw_slot(ci: CanvasItem, slot: String, modulate := Color.WHITE) -> void:
+	var t := tex(slot)
+	var info: Array = ProceduralArt.PARTS[slot]
+	if t:
+		var sz: Vector2 = info[0]
+		ci.draw_texture_rect(t, Rect2(-info[1], sz), false, modulate)
+	else:
+		ProceduralArt.draw(ci, slot)
+
+
+## Same but stretched into an arbitrary rect (lasers, arm segments).
+## `base` must be the transform the caller currently draws with (restored afterwards).
+func draw_slot_rect(ci: CanvasItem, slot: String, rect: Rect2, modulate := Color.WHITE, base := Transform2D.IDENTITY) -> void:
+	var t := tex(slot)
+	if t:
+		ci.draw_texture_rect(t, rect, false, modulate)
+		return
+	var info: Array = ProceduralArt.PARTS[slot]
+	var sz: Vector2 = info[0]
+	var anchor: Vector2 = info[1]
+	var sc := rect.size / sz
+	ci.draw_set_transform_matrix(base * Transform2D(0.0, sc, 0.0, rect.position + anchor * sc))
+	ProceduralArt.draw(ci, slot)
+	ci.draw_set_transform_matrix(base)
+
+
+# ---------------------------------------------------------------- sound
+func sfx(name: String) -> AudioStream:
+	if _sfx.has(name):
+		return _sfx[name]
+	var s: AudioStream = null
+	for ext in ["wav", "ogg", "mp3"]:
+		var p := DIR.path_join("sfx/%s.%s" % [name, ext])
+		if ResourceLoader.exists(p):
+			s = load(p)
+			break
+	_sfx[name] = s
+	return s
+
+
+## Plays a one-shot. min_gap stops rapid repeats (e.g. grazes) from stacking.
+func play(name: String, volume_db := 0.0, pitch := 1.0, min_gap := 0.0) -> void:
+	if _muted.has(name):
+		return
+	var s := sfx(name)
+	if s == null:
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	if min_gap > 0.0 and now - float(_last_play.get(name, -10.0)) < min_gap:
+		return
+	_last_play[name] = now
+	var best: AudioStreamPlayer = null
+	for p in _players:
+		if not p.playing:
+			best = p
+			break
+	if best == null:
+		best = _players[0]
+	best.stream = s
+	best.volume_db = float(theme_cfg.get("sfx_volume_db", 0.0)) + volume_db
+	best.pitch_scale = pitch
+	best.play()
+
+
+# ---------------------------------------------------------------- mixer
+func _setup_buses() -> void:
+	for b in ["Music", "SFX"]:
+		if AudioServer.get_bus_index(b) == -1:
+			AudioServer.add_bus()
+			var i := AudioServer.bus_count - 1
+			AudioServer.set_bus_name(i, b)
+			AudioServer.set_bus_send(i, "Master")
+
+
+func set_volume(bus: String, linear: float, save := true) -> void:
+	linear = clampf(linear, 0.0, 1.0)
+	volumes[bus] = linear
+	var i := AudioServer.get_bus_index(bus)
+	if i >= 0:
+		AudioServer.set_bus_volume_db(i, linear_to_db(maxf(linear, 0.0001)))
+		AudioServer.set_bus_mute(i, linear <= 0.001)
+	if save:
+		_save_settings()
+
+
+func _load_settings() -> void:
+	var cf := ConfigFile.new()
+	if cf.load(SETTINGS_PATH) == OK:
+		for b in BUSES:
+			volumes[b] = float(cf.get_value("mixer", b, volumes[b]))
+	for b in BUSES:
+		set_volume(b, volumes[b], false)
+
+
+func _save_settings() -> void:
+	var cf := ConfigFile.new()
+	cf.load(SETTINGS_PATH)
+	for b in BUSES:
+		cf.set_value("mixer", b, volumes[b])
+	cf.save(SETTINGS_PATH)
+
+
+## A ready-made mixer panel (Master / Music / SFX sliders). Used by the menu and pause screen.
+func make_mixer(font_size := 15) -> Control:
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 12)
+	for b in BUSES:
+		var l := Label.new()
+		l.text = b.to_upper()
+		l.custom_minimum_size = Vector2(70, 0)
+		l.add_theme_font_size_override("font_size", font_size)
+		l.add_theme_color_override("font_color", color("text_dim"))
+		grid.add_child(l)
+		var sl := HSlider.new()
+		sl.min_value = 0.0
+		sl.max_value = 1.0
+		sl.step = 0.01
+		sl.value = volumes[b]
+		sl.custom_minimum_size = Vector2(240, 24)
+		sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var pct := Label.new()
+		pct.custom_minimum_size = Vector2(48, 0)
+		pct.text = "%d%%" % int(round(volumes[b] * 100.0))
+		pct.add_theme_font_size_override("font_size", font_size)
+		sl.value_changed.connect(func(v):
+			set_volume(b, v, false)
+			pct.text = "%d%%" % int(round(v * 100.0)))
+		sl.drag_ended.connect(func(_changed):
+			_save_settings()
+			if b != "Music":
+				play("powerup", -6.0))
+		grid.add_child(sl)
+		grid.add_child(pct)
+	return grid
+
+
+# ---------------------------------------------------------------- helpers
+func _font(base: String) -> Font:
+	for ext in ["ttf", "otf", "woff2", "woff"]:
+		var p := DIR.path_join("fonts/%s.%s" % [base, ext])
+		if ResourceLoader.exists(p):
+			return load(p)
+	return null
+
+
+func _read_json(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var txt := FileAccess.get_file_as_string(path)
+	var json := JSON.new()
+	if json.parse(txt) != OK:
+		push_warning("%s: JSON error line %d: %s" % [path, json.get_error_line(), json.get_error_message()])
+		return {}
+	return json.data if json.data is Dictionary else {}
+
+
+func _merge(base: Dictionary, over: Dictionary) -> Dictionary:
+	for k in over:
+		if k.begins_with("_"):
+			continue   # "_comment" keys
+		if base.has(k) and base[k] is Dictionary and over[k] is Dictionary:
+			_merge(base[k], over[k])
+		else:
+			base[k] = over[k]
+	return base

@@ -1,0 +1,14 @@
+# Godot 4 editor cache (rebuilt on import)
+.godot/
+# Godot 4: *.import files are kept on purpose (they hold import settings)
+# Exported builds
+/export/
+*.exe
+*.pck
+*.x86_64
+*.app
+# OS / editor clutter
+.DS_Store
+Thumbs.db
+*.tmp
+__pycache__/

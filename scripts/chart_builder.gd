@@ -1,0 +1,265 @@
+extends RefCounted
+## Builds the bullet chart (list of fire events) from parsed MIDI, and adds the
+## power-up notes for the side highway.
+##
+## Event: {t, type, pitch, vel(0..1), dur, kind, voice}
+##   type 0 = DRUM   (kind: kick / snare / tom / crash)  -> big fast projectiles
+##   type 1 = BASS   -> long lasers (dur = laser length)
+##   type 2 = MELODY -> single bullets (voice 0 = top/lead line, 1+ = other parts)
+
+const DRUM := 0
+const BASS := 1
+const MELODY := 2
+
+enum Power { SPEED, HP, RESIST, REGEN }
+
+
+static func drum_kind(pitch: int) -> String:
+	if pitch == 35 or pitch == 36:
+		return "kick"
+	if pitch >= 37 and pitch <= 40:
+		return "snare"
+	if pitch in [41, 43, 45, 47, 48, 50]:
+		return "tom"
+	if pitch in [49, 52, 55, 57]:
+		return "crash"
+	return ""   # hats, rides, misc percussion: audible but don't fire
+
+
+static func from_midi(midi: Dictionary) -> Dictionary:
+	var notes: Array = midi.notes
+	var names: Array = midi.track_names
+	# group notes by (track, channel)
+	var groups := {}
+	for n in notes:
+		var key := "%d:%d" % [n.track, n.ch]
+		if not groups.has(key):
+			groups[key] = {"notes": [], "sum": 0.0, "ch": n.ch, "track": n.track, "program": n.program}
+		groups[key].notes.append(n)
+		groups[key].sum += n.pitch
+	var bass_key := ""
+	var melodic := []
+	for key in groups:
+		var g: Dictionary = groups[key]
+		g.mean = g.sum / g.notes.size()
+		if g.ch == 9:
+			continue
+		var tname: String = (names[g.track] if g.track < names.size() else "").to_lower()
+		var is_bass: bool = "bass" in tname or (g.program >= 32 and g.program <= 39)
+		if is_bass and bass_key == "":
+			bass_key = key
+		else:
+			melodic.append(key)
+	if bass_key == "":
+		# fallback: the lowest melodic part becomes the bass if it is low enough
+		var lowest := ""
+		for key in melodic:
+			if lowest == "" or groups[key].mean < groups[lowest].mean:
+				lowest = key
+		if lowest != "" and groups[lowest].mean < 55.0 and melodic.size() > 1:
+			bass_key = lowest
+			melodic.erase(lowest)
+	# voice 0 = highest mean pitch (usually the lead)
+	melodic.sort_custom(func(a, b): return groups[a].mean > groups[b].mean)
+
+	var events := []
+	for key in groups:
+		var g: Dictionary = groups[key]
+		if g.ch == 9:
+			for n in g.notes:
+				var k := drum_kind(n.pitch)
+				if k != "":
+					events.append({"t": n.start, "type": DRUM, "pitch": n.pitch, "vel": n.vel / 127.0, "dur": 0.1, "kind": k, "voice": 0})
+		elif key == bass_key:
+			events.append_array(_bass_lasers(g.notes))
+		else:
+			var voice := melodic.find(key)
+			for n in g.notes:
+				events.append({"t": n.start, "type": MELODY, "pitch": n.pitch, "vel": n.vel / 127.0, "dur": n.end - n.start, "kind": "", "voice": voice})
+	events.sort_custom(func(a, b): return a.t < b.t)
+	return {"events": events, "beats": midi.beats, "bpm": midi.bpm, "beats_per_bar": midi.beats_per_bar, "length": midi.length}
+
+
+## Monophonic bass line: chords keep their lowest note, repeated same-pitch notes
+## with tiny gaps merge into one longer laser.
+static func _bass_lasers(src: Array) -> Array:
+	var ns := src.duplicate()
+	ns.sort_custom(func(a, b): return a.start < b.start or (a.start == b.start and a.pitch < b.pitch))
+	var out := []
+	for n in ns:
+		if out.size() > 0:
+			var last: Dictionary = out[-1]
+			if absf(n.start - last.t) < 0.02:
+				continue  # chord: keep lowest
+			if n.pitch == last.pitch and n.start - (last.t + last.dur) < 0.04:
+				last.dur = n.end - last.t
+				continue
+			if n.start < last.t + last.dur:
+				last.dur = maxf(0.08, n.start - last.t - 0.02)
+		out.append({"t": n.start, "type": BASS, "pitch": n.pitch, "vel": n.vel / 127.0, "dur": maxf(0.12, n.end - n.start), "kind": "", "voice": 0})
+	return out
+
+
+## Doubles or halves the beat grid (fixes half/double-time tempo detection).
+static func apply_bpm_mult(chart: Dictionary, mult: float) -> void:
+	var b: PackedFloat32Array = chart.beats
+	if b.size() < 2 or is_equal_approx(mult, 1.0):
+		return
+	var out := PackedFloat32Array()
+	if mult > 1.5:
+		for i in b.size():
+			out.append(b[i])
+			if i + 1 < b.size():
+				out.append((b[i] + b[i + 1]) * 0.5)
+	elif mult < 0.75:
+		for i in range(0, b.size(), 2):
+			out.append(b[i])
+	else:
+		return
+	chart.beats = out
+	chart.bpm = chart.bpm * (2.0 if mult > 1.5 else 0.5)
+
+
+## Time -> position in beats on the (possibly uneven) beat grid.
+static func beat_at(beats: PackedFloat32Array, t: float) -> float:
+	var n := beats.size()
+	if n < 2:
+		return t * 2.0
+	var i := beats.bsearch(t) - 1
+	if i < 0:
+		return (t - beats[0]) / (beats[1] - beats[0])
+	if i >= n - 1:
+		return (n - 1) + (t - beats[n - 1]) / (beats[n - 1] - beats[n - 2])
+	return i + (t - beats[i]) / maxf(0.001, beats[i + 1] - beats[i])
+
+
+## Beat position -> time (inverse of beat_at).
+static func time_at(beats: PackedFloat32Array, b: float) -> float:
+	var n := beats.size()
+	if n < 2:
+		return b * 0.5
+	if b <= 0.0:
+		return beats[0] + b * (beats[1] - beats[0])
+	if b >= n - 1:
+		return beats[n - 1] + (b - (n - 1)) * (beats[n - 1] - beats[n - 2])
+	var i := int(floorf(b))
+	return lerpf(beats[i], beats[i + 1], b - i)
+
+
+## Snaps event times to the nearest 1/16 note when they are within `tol` seconds of it,
+## so analysed hits land exactly on the song's grid.
+static func quantize(chart: Dictionary, tol: float) -> void:
+	var beats: PackedFloat32Array = chart.beats
+	if beats.size() < 2:
+		return
+	for e in chart.events:
+		var b := beat_at(beats, e.t)
+		var q := time_at(beats, roundf(b * 4.0) / 4.0)
+		if absf(q - e.t) <= tol:
+			if e.type == BASS:
+				e.dur = maxf(0.12, e.dur + (e.t - q))
+			e.t = q
+	chart.events.sort_custom(func(a, b): return a.t < b.t)
+
+
+## Adds power-up notes for the side lane, ON the beat grid.
+## interval = [min_s, max_s] between notes (from gameplay.json, per difficulty).
+## Deterministic per song title.
+static func finalize(chart: Dictionary, seed_text: String, offset_s: float, interval: Array) -> Dictionary:
+	if offset_s != 0.0:
+		for e in chart.events:
+			e.t += offset_s
+		var ob: PackedFloat32Array = chart.beats
+		for i in ob.size():
+			ob[i] += offset_s
+		chart.beats = ob
+	var lo := 999
+	var hi := -999
+	for e in chart.events:
+		if e.type == BASS:
+			lo = mini(lo, e.pitch)
+			hi = maxi(hi, e.pitch)
+	chart.bass_lo = lo if lo <= hi else 28
+	chart.bass_hi = hi if lo <= hi else 52
+
+	var mn: float = interval[0] if interval.size() > 0 else 4.0
+	var mx: float = interval[1] if interval.size() > 1 else 7.5
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(seed_text)
+	var lane_notes := []
+	var bag := []
+	var beats: PackedFloat32Array = chart.beats
+	var events: Array = chart.events
+	var t_next := maxf(3.0, mn * 0.6) + rng.randf_range(0.0, 1.5)
+	var ei := 0
+	for bi in beats.size():
+		var bt := beats[bi]
+		if bt < t_next:
+			continue
+		if bt > chart.length - 2.5:
+			break
+		# find a non-bass hit on this beat (so the note matches something you hear)
+		while ei < events.size() and events[ei].t < bt - 0.06:
+			ei += 1
+		var hit = null
+		var k := ei
+		while k < events.size() and events[k].t <= bt + 0.06:
+			if events[k].type != BASS:
+				hit = events[k]
+				break
+			k += 1
+		var overdue := bt > t_next + mx   # nothing on the beats for a while: place anyway
+		if hit == null and not overdue:
+			continue
+		if bag.is_empty():
+			bag = [Power.SPEED, Power.HP, Power.RESIST, Power.REGEN]
+			for i in range(bag.size() - 1, 0, -1):
+				var j := rng.randi_range(0, i)
+				var tmp = bag[i]; bag[i] = bag[j]; bag[j] = tmp
+		var lane: int = (int(hit.pitch) if hit != null else bi) % 4
+		lane_notes.append({"t": bt, "lane": lane, "power": bag.pop_back(), "state": 0})
+		t_next = bt + rng.randf_range(mn, mx)
+	chart.lane_notes = lane_notes
+	return chart
+
+
+## Locks every enemy shot to the difficulty's note grid.
+##   div = subdivisions per beat (1 = 1/4 notes, 2 = 1/8, 4 = 1/16).
+## Only one shot per voice (or drum type) per grid slot survives, so Easy is genuinely
+## sparser, not just slower. With echoes on, lead shots that sit on an 8th in an intense
+## bar get a second shot 1/32 later.
+static func lock_to_grid(chart: Dictionary, div: int, intense_bars: Dictionary, bpb: int, echoes: bool) -> void:
+	var beats: PackedFloat32Array = chart.beats
+	if beats.size() < 2:
+		return
+	var seen := {}
+	var out := []
+	for e in chart.events:
+		var b := beat_at(beats, e.t)
+		var slot := int(roundf(b * div))
+		var key := ""
+		match int(e.type):
+			DRUM:
+				key = "d:%s:%d" % [e.kind, slot]
+			BASS:
+				key = "b:%d" % slot
+			_:
+				key = "m:%d:%d" % [e.voice, slot]
+		if seen.has(key):
+			continue
+		seen[key] = true
+		var ne: Dictionary = e.duplicate()
+		ne.t = time_at(beats, float(slot) / div)
+		if int(e.type) == BASS:
+			ne.dur = maxf(0.12, (e.t + e.dur) - ne.t)
+		out.append(ne)
+		if echoes and int(e.type) == MELODY and int(e.voice) == 0:
+			var bar := int(floorf(float(slot) / div / bpb))
+			var on_eighth := (slot * 2) % div == 0 if div >= 2 else true
+			if intense_bars.has(bar) and on_eighth:
+				var echo: Dictionary = ne.duplicate()
+				echo.t = time_at(beats, float(slot) / div + 0.125)   # + 1/32 note (1/8 of a beat)
+				echo.echo = true
+				out.append(echo)
+	out.sort_custom(func(a, b): return a.t < b.t)
+	chart.events = out
