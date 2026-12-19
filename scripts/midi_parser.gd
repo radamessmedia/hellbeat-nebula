@@ -1,3 +1,4 @@
+@tool
 extends RefCounted
 ## Standard MIDI File (format 0 / 1) parser.
 ## parse(bytes) -> {

@@ -1,3 +1,4 @@
+@tool
 extends RefCounted
 ## Built-in vector art for every sprite slot.
 ## Used two ways:
@@ -38,6 +39,7 @@ const PARTS := {
 	"power_hp": [Vector2(60, 28), Vector2(30, 14), "HP power-up note."],
 	"power_shield": [Vector2(60, 28), Vector2(30, 14), "SHIELD power-up note."],
 	"power_regen": [Vector2(60, 28), Vector2(30, 14), "REGEN power-up note."],
+	"phrase_note": [Vector2(60, 28), Vector2(30, 14), "Gold combo-phrase note (hit the whole run for an overdrive special)."],
 	"lane_pad": [Vector2(52, 52), Vector2(26, 26), "Hit-line key pad (white, tinted when pressed)."],
 }
 
@@ -141,6 +143,13 @@ static func draw(ci: CanvasItem, name: String) -> void:
 		"spark", "star":
 			ci.draw_circle(Vector2.ZERO, 4.0, Color(1, 1, 1, 0.35))
 			ci.draw_circle(Vector2.ZERO, 2.4, Color(1, 1, 1))
+		"phrase_note":
+			var gold := Color(1.0, 0.82, 0.29)
+			var r := Rect2(-29, -13, 58, 26)
+			ci.draw_rect(r, gold.darkened(0.6))
+			ci.draw_rect(r, gold, false, 2.5)
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(0, -9), Vector2(9, 0), Vector2(0, 9), Vector2(-9, 0)]), gold)
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(0, -4), Vector2(4, 0), Vector2(0, 4), Vector2(-4, 0)]), Color(1, 1, 0.9))
 		"lane_pad":
 			ci.draw_circle(Vector2.ZERO, 23.0, Color(0.1, 0.05, 0.2))
 			ci.draw_arc(Vector2.ZERO, 23.0, 0, TAU, 40, Color(1, 1, 1, 0.85), 3.0)

@@ -1,0 +1,14 @@
+[remap]
+
+importer="hellbeat.midi"
+type="Resource"
+uid="uid://c6y6vcbg4j0qh"
+path="res://.godot/imported/02_hive_core.mid-65def74ca31dc71008381c7168826440.res"
+
+[deps]
+
+source_file="res://songs/02_hive_core.mid"
+dest_files=["res://.godot/imported/02_hive_core.mid-65def74ca31dc71008381c7168826440.res"]
+
+[params]
+

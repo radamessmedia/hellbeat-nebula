@@ -2,6 +2,15 @@
 
 Everything the game shows or plays comes from this folder. Replace a file with your own (same name) and Godot re-imports it; the game picks it up next run. Delete a sprite and the built-in vector version is drawn instead; delete a sound and it's simply silent.
 
+## Seeing everything in Godot
+
+Open **`scenes/asset_preview.tscn`** in the editor: one page showing every sprite slot (green border = your PNG, grey = built-in art) with its size, every bullet type and laser drawn by the real shaders, every theme colour as a swatch, and all sound effects (muted ones marked). It refreshes every second, so a PNG you re-save or a colour you change in `theme.json` shows up there immediately.
+
+- **Sprites, sounds, fonts** — click them in the FileSystem dock to preview (sounds play in the Inspector).
+- **`theme.json`, `gameplay.json`, `*.md`** — double-click to edit in Godot's script editor.
+- **Shaders** — double-click to edit; the asset preview and the game update live.
+- **Songs** (`songs/`) — WAVs preview in the Inspector; `.mid` files show their tempo, length and tracks in the Inspector (via the bundled *Hellbeat Tools* editor plugin, enabled in Project Settings → Plugins). Edit MIDI in your DAW and save over the file.
+
 ## Bullet & laser shaders — `assets/shaders/`
 
 By default bullets and lasers are drawn by two shaders (`theme.json → "bullet_style": "energy"`, `"laser_style": "energy"`):
@@ -48,6 +57,7 @@ Any resolution works: images are stretched to the slot's size in game pixels, so
 | `power_hp` | 60×28 | 30, 14 | HP power-up note. |
 | `power_shield` | 60×28 | 30, 14 | SHIELD power-up note. |
 | `power_regen` | 60×28 | 30, 14 | REGEN power-up note. |
+| `phrase_note` | 60×28 | 30, 14 | Gold combo-phrase note (hit the whole run for an overdrive special). |
 | `lane_pad` | 52×52 | 26, 26 | Hit-line key pad (white, tinted when pressed). |
 | `background` | 860×720 | — | Optional. Not shipped; if present it's drawn behind the stars. |
 
@@ -60,25 +70,28 @@ To regenerate the defaults from the built-in art: `godot --path . --script res:/
 | Name | Plays when |
 |---|---|
 | `boss_hit` | your shot hits the boss (muted by default) |
-| `boss_stagger` | boss HP emptied -> stagger |
+| `boss_stagger` | boss stunned |
 | `countdown` | 3 / 2 / 1 beats of the countdown |
 | `countdown_go` | GO! (first beat of the song) |
 | `death` | ship destroyed |
 | `graze` | bullet brushes past the ship (muted by default) |
 | `hit` | ship hit by a bullet / minion |
-| `lane_tap` | lane key pressed with no note |
+| `lane_lockout` | wrong A S D F press -> lanes locked |
+| `lane_tap` | lane key pressed / combo-phrase note hit |
 | `laser_burn` | standing in a laser (throttled) |
 | `laser_charge` | laser telegraph appears (muted by default) |
 | `minion_die` | minion destroyed (muted by default) |
 | `minion_hit` | minion takes a hit (muted by default) |
-| `miss` | power-up note missed |
+| `miss` | power-up note or combo phrase missed |
 | `offbeat` | Space pressed off the beat (muted by default) |
+| `overdrive` | your overdrive special fires |
+| `phrase_complete` | gold combo phrase completed |
 | `pickup_weapon` | weapon upgrade collected |
 | `player_shot` | your on-beat shot (muted by default) |
 | `powerup` | power-up collected (GOOD) |
 | `powerup_perfect` | power-up collected (PERFECT) |
 | `shot_drum` | boss fires a drum projectile (muted by default) |
-| `special_warning` | a special attack is announced (one bar ahead) |
+| `special_warning` | a boss special attack is announced (one bar ahead) |
 | `ui_move` | menu focus / selection change |
 | `ui_select` | menu button press |
 | `victory` | song survived |
@@ -98,10 +111,12 @@ Title/subtitle text, every UI and effect colour, bullet sizes, laser width, boss
 
 - `difficulty.*.grid` — note value every enemy shot is locked to: Easy 4 (1/4 notes), Normal 8 (1/8), Hard 16 (1/16). `thirty_second_echoes` adds 1/32 follow-up shots in the most intense bars (Hard). Also bullet speed, damage, laser warning (beats), lead-in (beats), `fire_window_ms` for your weapon timing.
 - `powerups` — gap between power-up notes per difficulty (harder = fewer) and their strength.
+- `lane` — how many beats the lanes lock after a wrong A S D F press.
+- `overdrive` — combo phrases: how often, how many notes, 8th notes allowed, which specials, their power.
 - `damage` — every damage source (25% lower than the first prototype).
 - `weapon` — shot speed/size/damage, combo bonus, split spread, max upgrade levels.
 - `minions` — how often they come (bars), HP, how often they shoot (beats), drop chance.
-- `boss` — name, HP per minute of song, eye-crit multiplier, stagger length/score.
+- `boss` — name, HP per minute of song, eye-crit multiplier, and the stun reward: length (bars), score (+ growth per stun), heal, weapon drops.
 - `specials` — every N bars, use the structure analysis, how many extra specials, minimum gap, which types.
 - `sync` — bullet speed vs BPM, lane scroll length, WAV quantising, what counts as an "intense" bar.
 

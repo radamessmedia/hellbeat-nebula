@@ -35,6 +35,7 @@ static func analyze_song(song: Dictionary, progress: Array = []) -> Dictionary:
 	var info := {"key": key, "bpm": 0.0, "midi_bpm": 0.0, "wav_bpm": 0.0, "length": 0.0, "error": ""}
 	if song.mid != "":
 		var midi := MidiParser.parse(FileAccess.get_file_as_bytes(song.mid))
+		retime(midi, float(song.get("bpm", 0.0)))
 		if midi.ok:
 			info.midi_bpm = midi.bpm
 			info.length = midi.length
@@ -65,12 +66,13 @@ static func load_song(song: Dictionary, source: int, opts: Dictionary, progress:
 
 	if source == 0 or source == 1:   # chart from MIDI
 		var midi := MidiParser.parse(FileAccess.get_file_as_bytes(song.mid))
+		retime(midi, float(song.get("bpm", 0.0)))
 		if not midi.ok:
 			r.error = "MIDI: " + midi.error
 			return r
 		chart = ChartBuilder.from_midi(midi)
 		if source == 0:
-			r.stream = ChiptuneSynth.render(midi, FileAccess.get_md5(song.mid), progress)
+			r.stream = ChiptuneSynth.render(midi, (FileAccess.get_md5(song.mid) + str(song.get("bpm", 0.0))).md5_text(), progress)
 			offset_s = 0.0
 		else:
 			var wav := WavLoader.load_wav(song.wav, 11025.0, progress, false)
@@ -108,7 +110,7 @@ static func load_song(song: Dictionary, source: int, opts: Dictionary, progress:
 	ChartBuilder.apply_bpm_mult(chart, float(opts.get("bpm_mult", 1.0)))
 	if source == 2 and opts.get("quantize", true):
 		ChartBuilder.quantize(chart, float(opts.get("quantize_tol", 0.045)))
-	chart = ChartBuilder.finalize(chart, song.title, offset_s, opts.get("interval", [4.0, 7.5]))
+	chart = ChartBuilder.finalize(chart, song.title, offset_s, opts.get("interval", [4.0, 7.5]), opts.get("phrases", {}))
 	# structure -> intense bars, sections and the special-attack plan; then lock shots to the grid
 	var st := Structure.analyze(chart)
 	var intense := Structure.intense_bars(st, float(opts.get("intense_fraction", 0.2)))
@@ -118,3 +120,20 @@ static func load_song(song: Dictionary, source: int, opts: Dictionary, progress:
 	r.chart = chart
 	r.ok = true
 	return r
+
+
+## A tempo given by the player (menu, .json or file name) re-times the MIDI to that tempo,
+## e.g. a MIDI exported without a tempo (defaults to 120) can be fixed to match its WAV.
+static func retime(midi: Dictionary, bpm: float) -> void:
+	if not midi.get("ok", false) or bpm <= 0.0 or absf(midi.bpm - bpm) / bpm < 0.003:
+		return
+	var f: float = midi.bpm / bpm
+	for n in midi.notes:
+		n.start *= f
+		n.end *= f
+	var b: PackedFloat32Array = midi.beats
+	for i in b.size():
+		b[i] *= f
+	midi.beats = b
+	midi.length *= f
+	midi.bpm = bpm

@@ -82,6 +82,7 @@ func scan_songs() -> void:
 		_scan_dir(d, 0)
 	songs.sort_custom(func(a, b): return a.sort_key < b.sort_key)
 	for s in songs:
+		_resolve_bpm(s)
 		s.key = SongLoader.cache_key(s)
 		if not _index.has(s.key) and not _is_queued(s):
 			_queue.append(s)
@@ -101,6 +102,45 @@ func import_files(paths: PackedStringArray) -> int:
 			n += 1
 	scan_songs()
 	return n
+
+
+## Tempo set by hand wins, then the song's .json, then a "128bpm" tag in the file name.
+## Any of these replaces tempo detection (and re-times a MIDI chart to that tempo).
+func _resolve_bpm(s: Dictionary) -> void:
+	var manual := float(_index.get("bpm:" + _song_id(s), 0.0))
+	if manual > 0.0:
+		s.bpm = manual; s.bpm_source = "set by you"
+	elif s.json_bpm > 0.0:
+		s.bpm = s.json_bpm; s.bpm_source = "from .json"
+	elif s.tag_bpm > 0.0:
+		s.bpm = s.tag_bpm; s.bpm_source = "from file name"
+	else:
+		s.bpm = 0.0; s.bpm_source = ""
+
+
+## Reads a tempo tag at the end of a file name: "song_128bpm", "song 128 BPM", "song (92.5bpm)".
+## Returns [name without the tag, bpm or 0].
+static func bpm_tag(base: String) -> Array:
+	var rx := RegEx.create_from_string("(?i)[\\s_\\-]*[\\(\\[]?\\s*(\\d{2,3}(?:\\.\\d+)?)\\s*bpm\\s*[\\)\\]]?$")
+	var m := rx.search(base)
+	if m == null:
+		return [base, 0.0]
+	var bpm := float(m.get_string(1))
+	if bpm < 40.0 or bpm > 300.0:
+		return [base, 0.0]
+	return [base.substr(0, m.get_start()), bpm]
+
+
+## Manual tempo from the menu (0 = back to automatic). Re-queues the song's analysis.
+func set_bpm_override(song: Dictionary, bpm: float) -> void:
+	var id := "bpm:" + _song_id(song)
+	if bpm > 0.0:
+		_index[id] = bpm
+	else:
+		_index.erase(id)
+	_index.erase("mult:" + _song_id(song))   # an exact tempo replaces the half/double fix
+	_save_index()
+	scan_songs()
 
 
 func song_info(song: Dictionary) -> Dictionary:
@@ -126,6 +166,8 @@ func set_bpm_mult(song: Dictionary, m: float) -> void:
 
 
 func effective_bpm(song: Dictionary) -> float:
+	if float(song.get("bpm", 0.0)) > 0.0:
+		return float(song.bpm) * bpm_mult(song)
 	var info := song_info(song)
 	return float(info.get("bpm", 0.0)) * bpm_mult(song)
 
@@ -213,10 +255,14 @@ func _scan_dir(dir_path: String, depth: int) -> void:
 		else:
 			var ext := name.get_extension().to_lower()
 			if ext in IMPORT_EXTS:
-				var base := name.get_basename()
+				# "boss_theme_128bpm.wav" -> group "boss_theme", tempo 128
+				var tag := bpm_tag(name.get_basename())
+				var base: String = tag[0]
 				if not groups.has(base):
 					groups[base] = {}
 				groups[base][ext if ext != "midi" else "mid"] = dir_path.path_join(name)
+				if tag[1] > 0.0:
+					groups[base]["tag_bpm"] = tag[1]
 		name = da.get_next()
 	da.list_dir_end()
 	for base in groups:
@@ -239,7 +285,9 @@ func _make_song(base: String, files: Dictionary, dir_path: String) -> Dictionary
 	return {
 		"title": title, "base": base,
 		"mid": files.get("mid", ""), "wav": files.get("wav", ""),
-		"offset_ms": float(meta.get("offset_ms", 0.0)), "bpm": float(meta.get("bpm", 0.0)),
+		"offset_ms": float(meta.get("offset_ms", 0.0)),
+		"bpm": 0.0, "bpm_source": "",
+		"json_bpm": float(meta.get("bpm", 0.0)), "tag_bpm": float(files.get("tag_bpm", 0.0)),
 		"where": where,
 		"sort_key": ("0" if where == "built-in" else "1") + base.to_lower(),
 		"key": "",

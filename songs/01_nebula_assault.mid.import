@@ -1,0 +1,14 @@
+[remap]
+
+importer="hellbeat.midi"
+type="Resource"
+uid="uid://dqa80gf6p1ke4"
+path="res://.godot/imported/01_nebula_assault.mid-dfe0d6ec84cb00c44c6988c5ca8b88f8.res"
+
+[deps]
+
+source_file="res://songs/01_nebula_assault.mid"
+dest_files=["res://.godot/imported/01_nebula_assault.mid-dfe0d6ec84cb00c44c6988c5ca8b88f8.res"]
+
+[params]
+

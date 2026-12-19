@@ -14,6 +14,7 @@ var offset_spin: SpinBox
 var play_btn: Button
 var half_btn: Button
 var double_btn: Button
+var bpm_spin: SpinBox
 var file_dialog: FileDialog
 var _source_ids: Array = []
 var _sf: Node2D
@@ -105,6 +106,27 @@ func _ready() -> void:
 	double_btn.pressed.connect(func(): _change_mult(2.0))
 	bh.add_child(double_btn)
 	rv.add_child(bh)
+	# exact tempo, for songs the detector gets wrong (also: put "128bpm" at the end of the file name)
+	var th := HBoxContainer.new()
+	th.add_child(_caption("Tempo  "))
+	bpm_spin = SpinBox.new()
+	bpm_spin.min_value = 40.0
+	bpm_spin.max_value = 300.0
+	bpm_spin.step = 0.1
+	bpm_spin.suffix = "BPM"
+	bpm_spin.custom_minimum_size = Vector2(130, 0)
+	th.add_child(bpm_spin)
+	var set_btn := Button.new()
+	set_btn.text = "Set"
+	set_btn.tooltip_text = "Use exactly this tempo (re-analyses the song)"
+	set_btn.pressed.connect(func(): _set_bpm(bpm_spin.value))
+	th.add_child(set_btn)
+	var auto_btn := Button.new()
+	auto_btn.text = "Auto"
+	auto_btn.tooltip_text = "Back to the detected / file tempo"
+	auto_btn.pressed.connect(func(): _set_bpm(0.0))
+	th.add_child(auto_btn)
+	rv.add_child(th)
 	rv.add_child(_caption("Chart / audio source"))
 	source_opt = OptionButton.new()
 	source_opt.item_selected.connect(func(i): Global.selected_source = _source_ids[i])
@@ -139,7 +161,7 @@ func _ready() -> void:
 	rv.add_child(_caption("Mixer"))
 	rv.add_child(Assets.make_mixer())
 	var help := Label.new()
-	help.text = "Move: arrows / stick   ·   Focus: Space or Shift   ·   Lanes: A S D F   ·   Pause: Esc      Imported songs: " + ProjectSettings.globalize_path(Global.USER_DIR)
+	help.text = "Move: arrows / stick   ·   Fire: Space on the beat   ·   Focus: Shift   ·   Lanes: A S D F   ·   Pause: Esc      Imported songs: " + ProjectSettings.globalize_path(Global.USER_DIR)
 	help.position = Vector2(70, 688)
 	help.size = Vector2(1140, 24)
 	help.clip_text = true
@@ -255,7 +277,12 @@ func _update_bpm_label() -> void:
 	if float(inf.get("wav_bpm", 0.0)) > 0.0:
 		parts.append("WAV %.1f" % (float(inf.wav_bpm) * m))
 	var length: float = inf.get("length", 0.0)
+	if float(s.get("bpm", 0.0)) > 0.0:
+		parts = ["%.1f %s" % [float(s.bpm) * m, s.bpm_source]]
 	bpm_label.text = "BPM  %s   ·   %d:%02d%s" % [" / ".join(parts), int(length) / 60, int(length) % 60, ("   (×%s)" % str(m)) if m != 1.0 else ""]
+	var eb := Global.effective_bpm(s)
+	if eb > 0.0:
+		bpm_spin.set_value_no_signal(eb)
 	if inf.get("error", "") != "":
 		bpm_label.text += "\n" + inf.error
 
@@ -267,6 +294,18 @@ func _change_mult(f: float) -> void:
 	Global.set_bpm_mult(s, Global.bpm_mult(s) * f)
 	_update_bpm_label()
 	_fill_list()
+
+
+func _set_bpm(v: float) -> void:
+	var s := Global.selected_song
+	if s.is_empty():
+		return
+	var idx := Global.last_song_index
+	Global.set_bpm_override(s, v)
+	_fill_list()
+	idx = clampi(idx, 0, Global.songs.size() - 1)
+	song_list.select(idx)
+	_on_song_selected(idx)
 
 
 func _open_import() -> void:

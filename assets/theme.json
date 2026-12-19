@@ -33,7 +33,8 @@
     "warning_text": "#ffe14a",
     "combo": "#7dffd6",
     "offbeat": "#ff5577",
-    "beat_ring": "#7dffd6"
+    "beat_ring": "#7dffd6",
+    "phrase": "#ffd24a"
   },
   "sizes": {
     "_comment": "Bullet sizes are the hitbox-core radius in pixels; sprites are scaled to match.",
@@ -128,5 +129,11 @@
     "laser_flow_speed": 1.0,
     "laser_sparks": 1.0,
     "laser_glow": 1.0
+  },
+  "player_laser_colors": {
+    "core_color": "#f4fffd",
+    "inner_color": "#46ffd2",
+    "outer_color": "#2a7bff",
+    "warn_color": "#46ffd2"
   }
 }

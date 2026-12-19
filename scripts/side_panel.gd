@@ -6,6 +6,13 @@ extends Node2D
 
 signal power_collected(power: int, perfect: bool)
 signal power_missed(power: int)
+signal phrase_note_hit(perfect: bool)
+signal phrase_completed(kind: String)
+signal phrase_broken
+signal lane_locked
+
+const ChartBuilder = preload("res://scripts/chart_builder.gd")
+const PHRASE_NAMES := {"beat_laser": "BEAT LASER", "pulse_nova": "PULSE NOVA", "purge": "PURGE"}
 
 const PANEL := Rect2(860, 0, 420, 720)
 const LANES := 4
@@ -32,6 +39,12 @@ var _judge_text := ""
 var _judge_col := Color.WHITE
 var _judge_t := 0.0
 var _font: Font
+var lockout_beats := 1.5          # wrong press = all lanes locked this many beats
+var lockout_until := -INF
+var _lockout_from := 0.0
+var _phrase_len := {}             # phrase id -> number of notes
+var _phrase_hits := {}            # phrase id -> notes hit so far
+var _phrase_dead := {}            # phrase id -> true once a note was missed
 
 
 func _ready() -> void:
@@ -43,6 +56,19 @@ func _ready() -> void:
 		power_colors.append(Assets.color(s))
 
 
+## Call after setting lane_notes: counts each combo phrase's notes.
+func prepare(level: int) -> void:
+	lockout_beats = float(Assets.gameplay.lane.lockout_beats[["easy", "normal", "hard"][level]])
+	_phrase_len.clear()
+	for n in lane_notes:
+		if n.get("phrase", -1) >= 0:
+			_phrase_len[n.phrase] = int(_phrase_len.get(n.phrase, 0)) + 1
+
+
+func locked() -> bool:
+	return now < lockout_until
+
+
 static func power_color(p: int) -> Color:
 	return Assets.color(POWER_SLOTS[p])
 
@@ -52,6 +78,9 @@ func x0() -> float:
 
 
 func press(lane: int) -> void:
+	if locked():
+		_lane_flash[lane] = -1.0    # red flash: still locked
+		return
 	_lane_flash[lane] = 1.0
 	var best := -1
 	var best_d := 999.0
@@ -64,14 +93,50 @@ func press(lane: int) -> void:
 			best = i
 			best_d = d
 	if best < 0:
-		Assets.play("lane_tap", -10.0, 1.0 + lane * 0.12, 0.03)
+		# no note here: lock every lane for a beat or two (no button-mashing for power-ups)
+		_lockout_from = now
+		lockout_until = ChartBuilder.time_at(beats, beat + lockout_beats) if beats.size() > 1 else now + 0.75
+		_judge("LOCKED", Assets.color("offbeat"))
+		Assets.play("lane_lockout", -4.0)
+		lane_locked.emit()
 		return
 	var note: Dictionary = lane_notes[best]
 	note.state = 1
 	var perfect := best_d <= perfect_window
+	if note.get("phrase", -1) >= 0:
+		_hit_phrase_note(note, perfect)
+		return
 	_judge(("PERFECT! " if perfect else "GOOD ") + POWER_NAMES[note.power] + " UP", power_colors[note.power])
 	Assets.play("powerup_perfect" if perfect else "powerup")
 	power_collected.emit(note.power, perfect)
+
+
+func _hit_phrase_note(note: Dictionary, perfect: bool) -> void:
+	var pid: int = note.phrase
+	if _phrase_dead.has(pid):
+		return
+	_phrase_hits[pid] = int(_phrase_hits.get(pid, 0)) + 1
+	phrase_note_hit.emit(perfect)
+	var total: int = _phrase_len.get(pid, 1)
+	if _phrase_hits[pid] >= total:
+		_judge("OVERDRIVE!  " + PHRASE_NAMES.get(note.phrase_type, "SPECIAL"), Assets.color("phrase"))
+		Assets.play("phrase_complete")
+		phrase_completed.emit(note.phrase_type)
+	else:
+		_judge("COMBO  %d / %d" % [_phrase_hits[pid], total], Assets.color("phrase"))
+		Assets.play("lane_tap", -6.0, 1.0 + 0.1 * _phrase_hits[pid])
+
+
+func _break_phrase(pid: int) -> void:
+	if _phrase_dead.has(pid):
+		return
+	_phrase_dead[pid] = true
+	for n in lane_notes:
+		if n.get("phrase", -1) == pid and n.state == 0:
+			n.state = 2
+	_judge("PHRASE BROKEN", Assets.color("text_dim"))
+	Assets.play("miss", -4.0)
+	phrase_broken.emit()
 
 
 func _judge(text: String, col: Color) -> void:
@@ -82,11 +147,14 @@ func _judge(text: String, col: Color) -> void:
 
 func update(delta: float) -> void:
 	for i in LANES:
-		_lane_flash[i] = maxf(0.0, _lane_flash[i] - delta * 5.0)
+		_lane_flash[i] = move_toward(_lane_flash[i], 0.0, delta * 5.0)
 	_judge_t = maxf(0.0, _judge_t - delta * 0.9)
 	for n in lane_notes:
 		if n.state == 0 and now - n.t > window:
 			n.state = 2
+			if n.get("phrase", -1) >= 0:
+				_break_phrase(n.phrase)
+				continue
 			_judge("MISS", Assets.color("text_dim"))
 			Assets.play("miss", -4.0)
 			power_missed.emit(n.power)
@@ -121,6 +189,8 @@ func _draw() -> void:
 		var lx := x + i * LANE_W
 		if _lane_flash[i] > 0.0:
 			draw_rect(Rect2(lx, TOP_Y, LANE_W, HIT_Y - TOP_Y), Color(power_colors[i], 0.12 * _lane_flash[i]))
+		elif _lane_flash[i] < 0.0:
+			draw_rect(Rect2(lx, TOP_Y, LANE_W, HIT_Y - TOP_Y), Color(Assets.color("offbeat"), 0.2 * -_lane_flash[i]))
 		draw_line(Vector2(lx, TOP_Y), Vector2(lx, HIT_Y + 40), Color(lane_col, 0.6), 1.0)
 	draw_line(Vector2(x + w, TOP_Y), Vector2(x + w, HIT_Y + 40), Color(lane_col, 0.6), 1.0)
 	# beat lines: one per beat, brighter on the bar
@@ -139,12 +209,26 @@ func _draw() -> void:
 	draw_line(Vector2(x - 6, HIT_Y), Vector2(x + w + 6, HIT_Y), Color(Assets.color("hit_line"), 0.6 + 0.4 * throb), 3.0)
 	for i in LANES:
 		var c := Vector2(x + (i + 0.5) * LANE_W, HIT_Y)
-		var pressed: float = _lane_flash[i]
+		var pressed: float = maxf(0.0, _lane_flash[i])
 		var s := 0.9 + 0.08 * throb + pressed * 0.12
 		draw_set_transform(c, 0.0, Vector2(s, s))
 		Assets.draw_slot(self, "lane_pad", Color(0.75, 0.7, 1.0).lerp(power_colors[i], pressed))
 		draw_set_transform(Vector2.ZERO)
 		draw_string(_font, c + Vector2(-20, 48), KEY_LABELS[i], HORIZONTAL_ALIGNMENT_CENTER, 40, 18, Color(Assets.color("text"), 0.8))
+	# combo phrases: a gold line joins the notes of each phrase, its name above the first
+	var gold := Assets.color("phrase")
+	var prev := {}
+	for n in lane_notes:
+		if n.get("phrase", -1) < 0 or n.state == 1:
+			continue
+		var y := _y_for_beat(_beat_of(n.t))
+		var c := Vector2(x + (n.lane + 0.5) * LANE_W, y)
+		var a := 0.3 if n.state == 2 else 0.8
+		if prev.has(n.phrase) and y > TOP_Y - 40 and prev[n.phrase].y < HIT_Y + 40:
+			draw_line(prev[n.phrase], c, Color(gold, a * 0.6), 3.0)
+		prev[n.phrase] = c
+		if n.get("phrase_first", false) and y > TOP_Y and y < HIT_Y and n.state == 0:
+			draw_string(_font, Vector2(x, y + 30), "COMBO \u2192 " + PHRASE_NAMES.get(n.phrase_type, ""), HORIZONTAL_ALIGNMENT_CENTER, w, 12, Color(gold, 0.9))
 	# notes
 	for n in lane_notes:
 		if n.state == 1:
@@ -154,10 +238,19 @@ func _draw() -> void:
 			continue
 		var c := Vector2(x + (n.lane + 0.5) * LANE_W, y)
 		var a := 0.35 if n.state == 2 else 1.0
-		draw_circle(c, 26.0, Color(power_colors[n.power], 0.18 * a))
+		var is_phrase: bool = n.get("phrase", -1) >= 0
+		var col: Color = gold if is_phrase else power_colors[n.power]
+		draw_circle(c, 26.0, Color(col, 0.18 * a))
 		draw_set_transform(c)
-		Assets.draw_slot(self, POWER_SLOTS[n.power], Color(1, 1, 1, a))
+		Assets.draw_slot(self, "phrase_note" if is_phrase else POWER_SLOTS[n.power], Color(1, 1, 1, a))
 		draw_set_transform(Vector2.ZERO)
+	# lockout: lanes greyed out with a bar that empties until they unlock
+	if locked():
+		var k := clampf((lockout_until - now) / maxf(0.01, lockout_until - _lockout_from), 0.0, 1.0)
+		var red := Assets.color("offbeat")
+		draw_rect(Rect2(x, TOP_Y, w, HIT_Y - TOP_Y + 40), Color(0, 0, 0, 0.35))
+		draw_rect(Rect2(x, HIT_Y - 12, w * k, 6), Color(red, 0.9))
+		draw_string(_font, Vector2(x, HIT_Y - 22), "LOCKED", HORIZONTAL_ALIGNMENT_CENTER, w, 16, Color(red, 0.9))
 	if _judge_t > 0.0:
 		draw_string(_font, Vector2(x - 40, TOP_Y + 120 - (1.0 - _judge_t) * 20.0), _judge_text, HORIZONTAL_ALIGNMENT_CENTER, w + 80, 22, Color(_judge_col, _judge_t))
 	draw_string(_font, Vector2(PANEL.position.x, 22), "POWER-UP LANE", HORIZONTAL_ALIGNMENT_CENTER, PANEL.size.x, 14, Assets.color("text_dim"))

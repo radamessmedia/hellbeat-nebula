@@ -26,3 +26,7 @@ window/stretch/aspect="keep"
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 environment/defaults/default_clear_color=Color(0, 0, 0, 1)
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/hellbeat_tools/plugin.cfg")

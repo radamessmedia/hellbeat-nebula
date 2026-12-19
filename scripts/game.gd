@@ -73,6 +73,7 @@ var kills := 0
 var boss_hp := 100.0
 var boss_max := 100.0
 var staggers := 0
+var overdrives := 0
 var _pw: Dictionary
 var _level := 1
 
@@ -125,6 +126,11 @@ func _ready() -> void:
 		kills += 1
 		score += float(Assets.gp("minions", "score", 200)))
 	weapon.boss_hit.connect(_on_boss_hit)
+	weapon.boss_burn.connect(func(a, p): _damage_boss(a, false, p, true))
+	weapon.purged.connect(_on_purged)
+	weapon.minion_killed.connect(func(_p): pass)
+	panel.phrase_completed.connect(_on_phrase_completed)
+	panel.phrase_note_hit.connect(func(_perfect): score += float(Assets.gp("overdrive", "phrase_note_score", 150)))
 	panel.power_collected.connect(_on_power)
 	_pw = Assets.gameplay.powerups
 	hp = float(Assets.gp("player", "hp", 100.0))
@@ -149,6 +155,12 @@ func _ready() -> void:
 		"echoes": bool(d.get("thirty_second_echoes", false)),
 		"intense_fraction": float(sync.get("intense_bar_fraction", 0.2)),
 		"specials": Assets.gameplay.specials,
+		"phrases": {
+			"every": Assets.gameplay.overdrive.phrase_every_seconds[key],
+			"length": int(Assets.gameplay.overdrive.phrase_length[key]),
+			"eighths": bool(Assets.gameplay.overdrive.allow_eighths[key]),
+			"types": Assets.gameplay.overdrive.types,
+		},
 	}
 	_thread = Thread.new()
 	_thread.start(_load_worker.bind(Global.selected_song.duplicate(), Global.selected_source, opts))
@@ -198,6 +210,7 @@ func _start_level() -> void:
 	panel.lane_notes = chart.lane_notes
 	panel.beats = b
 	panel.beats_per_bar = bpb
+	panel.prepare(_level)
 	var key: String = ["easy", "normal", "hard"][_level]
 	boss_max = maxf(40.0, float(Assets.gameplay.boss.hp_per_minute[key]) * float(chart.length) / 60.0)
 	boss_hp = boss_max
@@ -551,25 +564,65 @@ func _on_pickup(kind: String) -> void:
 
 
 func _on_boss_hit(amount: float, crit: bool, pos: Vector2) -> void:
+	_damage_boss(amount, crit, pos, false)
+
+
+## quiet = continuous damage (overdrive laser): no sparks/toasts every frame
+func _damage_boss(amount: float, crit: bool, pos: Vector2, quiet: bool) -> void:
 	if state != "playing" or boss.stagger > 0.0:
-		bullets.burst(pos, Color(1, 1, 1, 0.6), 3)
+		if not quiet:
+			bullets.burst(pos, Color(1, 1, 1, 0.6), 3)
 		return
 	boss_hp -= amount
-	boss.hurt_flash = 1.0
+	boss.hurt_flash = maxf(boss.hurt_flash, 0.6 if quiet else 1.0)
 	score += amount * float(Assets.gp("boss", "score_per_damage", 10))
-	bullets.burst(pos, Color(1.0, 0.9, 0.5) if crit else Color(0.7, 1.0, 0.95), 8 if crit else 4)
-	Assets.play("boss_hit", -10.0, 1.0, 0.05)
-	if crit:
-		_toast("CRIT", pos, Color(1.0, 0.9, 0.4))
+	if not quiet:
+		bullets.burst(pos, Color(1.0, 0.9, 0.5) if crit else Color(0.7, 1.0, 0.95), 8 if crit else 4)
+		Assets.play("boss_hit", -10.0, 1.0, 0.05)
+		if crit:
+			_toast("CRIT", pos, Color(1.0, 0.9, 0.4))
 	if boss_hp <= 0.0:
-		staggers += 1
-		boss.stagger = float(Assets.gp("boss", "stagger_bars", 1)) * bpb * spb
-		boss_hp = boss_max
-		score += float(Assets.gp("boss", "stagger_score", 3000))
-		bullets.clear_all()
-		_shake = 1.5
-		Assets.play("boss_stagger")
-		_toast("BOSS STAGGERED!  +%d" % int(Assets.gp("boss", "stagger_score", 3000)), Vector2(430, 300), Assets.color("warning_text"))
+		_stun_boss()
+
+
+## The stun reward: big score (bigger each time), heal, weapon drops, a breather.
+func _stun_boss() -> void:
+	var cfg: Dictionary = Assets.gameplay.boss
+	var bonus := float(cfg.stagger_score) + float(cfg.get("stagger_score_step", 0)) * staggers
+	staggers += 1
+	boss.stagger = float(cfg.stagger_bars) * bpb * spb
+	boss_hp = boss_max
+	score += bonus
+	var heal := float(cfg.get("stagger_heal", 0))
+	if hp + heal > max_hp:
+		max_hp = minf(float(_pw.max_hp_cap), max_hp + float(_pw.max_hp_bonus_when_full))
+	hp = minf(max_hp, hp + heal)
+	for k in int(cfg.get("stagger_drops", 0)):
+		var drop: String = minions._next_drop()
+		if drop != "":
+			minions.pickups.append({"pos": boss.emitter("mouth") + Vector2((k - 0.5) * 120.0, 30.0), "kind": drop, "t": k * 0.5})
+	bullets.clear_all()
+	_shake = 1.5
+	bullets.burst(boss.emitter("eye"), Color(1.0, 0.9, 0.5), 60)
+	Assets.play("boss_stagger")
+	_toast("BOSS STUNNED!  +%d   +%d HP" % [int(bonus), int(heal)], Vector2(430, 300), Assets.color("warning_text"))
+
+
+func _on_phrase_completed(kind: String) -> void:
+	weapon.queue_overdrive(kind)
+	score += float(Assets.gp("overdrive", "phrase_bonus_score", 1500))
+	Assets.play("overdrive")
+	var names := {"beat_laser": "BEAT LASER", "pulse_nova": "PULSE NOVA", "purge": "PURGE"}
+	_toast("OVERDRIVE: " + String(names.get(kind, kind)), player.position + Vector2(0, -50), Assets.color("phrase"))
+	overdrives += 1
+
+
+func _on_purged(count: int) -> void:
+	var od: Dictionary = Assets.gameplay.overdrive
+	score += count * float(od.purge_score_per_bullet)
+	hp = minf(max_hp, hp + float(od.purge_heal))
+	_damage_boss(count * float(od.purge_boss_damage_per_bullet), false, boss.emitter("eye"), true)
+	_toast("PURGED %d" % count, player.position + Vector2(0, -70), Assets.color("combo"))
 
 
 func _die() -> void:
@@ -586,12 +639,15 @@ func _die() -> void:
 
 
 func _finish(won: bool) -> void:
-	var total: int = chart.lane_notes.size()
-	result_label.text = "%s\n\n%s\nScore  %d\nPower-ups  %d / %d   ·   Graze  %d\nOn-beat shots  %d   ·   Best combo  %d\nMinions  %d   ·   Boss staggers  %d\nDamage taken  %d" % [
+	var total := 0
+	for n in chart.lane_notes:
+		if n.get("phrase", -1) < 0:
+			total += 1
+	result_label.text = "%s\n\n%s\nScore  %d\nPower-ups  %d / %d   ·   Graze  %d\nOn-beat shots  %d   ·   Best combo  %d\nMinions  %d   ·   Boss stuns  %d   ·   Overdrives  %d\nDamage taken  %d" % [
 		"SURVIVED!" if won else "SHIP DESTROYED",
 		Global.selected_song.get("title", ""),
 		int(score) + (int(hp) * 20 if won else 0), notes_hit, total, graze,
-		weapon.on_beat_shots, weapon.best_combo, kills, staggers, int(damage_taken)]
+		weapon.on_beat_shots, weapon.best_combo, kills, staggers, overdrives, int(damage_taken)]
 	result_box.visible = true
 	result_box.get_node("VBox/Retry").grab_focus()
 
@@ -729,9 +785,13 @@ func _autotest_step() -> void:
 		if not minions.pickups.is_empty():
 			tx = minions.pickups[0].pos.x
 		player.position.x = move_toward(player.position.x, tx, 400.0 * get_process_delta_time())
-	for n in panel.lane_notes:
-		if n.state == 0 and absf(n.t - now) < 0.02:
-			panel.press(n.lane)
+	if "mash" in Global.autotest:
+		if fmod(now, 0.5) < get_process_delta_time():
+			panel.press(1)
+	else:
+		for n in panel.lane_notes:
+			if n.state == 0 and absf(n.t - now) < 0.02:
+				panel.press(n.lane)
 	if now > 0.0:
 		var div: int = weapon.divisions()
 		var bslot := int(roundf(beat * div))
@@ -744,9 +804,9 @@ func _autotest_step() -> void:
 		var sp_txt := []
 		for sp in specials:
 			sp_txt.append("%s@bar%d" % [sp.type, sp.bar])
-		print("AUTOTEST t=%.2f bpm=%.1f beat=%.2f hp=%.1f score=%d bullets=%d minions=%d kills=%d weapon=%s combo=%d boss=%d/%d staggers=%d notes=%d/%d events=%d specials=%s fps=%d state=%s" % [
+		print("AUTOTEST t=%.2f bpm=%.1f beat=%.2f hp=%.1f score=%d bullets=%d minions=%d kills=%d weapon=%s combo=%d boss=%d/%d staggers=%d notes=%d/%d overdrives=%d/%d specials=%s fps=%d state=%s" % [
 			now, bpm, beat, hp, int(score), bullets.b_pos.size(), minions.minions.size(), kills, str(weapon.levels), weapon.combo,
-			int(boss_hp), int(boss_max), staggers, notes_hit, chart.lane_notes.size(), fire_events.size(), str(sp_txt), Engine.get_frames_per_second(), state])
+			int(boss_hp), int(boss_max), staggers, notes_hit, chart.lane_notes.size(), overdrives, int(chart.get("phrases", 0)), str(sp_txt), Engine.get_frames_per_second(), state])
 		if "pause" in Global.autotest and not get_tree().paused:
 			_toggle_pause()
 			await get_tree().create_timer(0.3, true).timeout

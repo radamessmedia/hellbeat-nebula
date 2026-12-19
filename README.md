@@ -9,7 +9,7 @@ The renderer is GL Compatibility, so it runs on almost anything.
 | Move ship | Arrow keys | Left stick / D-pad |
 | Fire (only on the beat!) | Space | LB / RT |
 | Focus (slow + show hitbox) | Shift | RB |
-| Power-up lanes 1–4 | A S D F | X A B Y |
+| Power-up lanes 1–4 | A S D F (a press with no note locks the lanes for 1–2 beats) | X A B Y |
 | Pause | Esc | Start |
 
 ## Difficulty
@@ -17,7 +17,9 @@ The renderer is GL Compatibility, so it runs on almost anything.
 |---|---|---|---|
 | Enemy shots locked to | 1/4 notes | 1/8 notes | 1/16 notes + 1/32 echoes in intense bars |
 | Power-up gap | 2–3.5 s | 2.5–4.5 s | 3.5–6 s |
-| Damage | ×0.6 | ×1 | ×1.3 (all base damage is 25% lower than before) |
+| Lane lock after a wrong press | 1 beat | 1.5 beats | 2 beats |
+| Combo phrase | 4 notes every 14–20 s | 5 notes every 16–24 s | 6 notes (8ths allowed) every 18–28 s |
+| Damage | ×0.6 | ×1 | ×1.3 (base damage is 40% lower than the first prototype) |
 | Minions | every 4 bars, 2 HP | every 3 bars, 3 HP | every 2 bars, 4 HP |
 | Your timing window | ±120 ms | ±95 ms | ±75 ms |
 
@@ -25,6 +27,17 @@ The renderer is GL Compatibility, so it runs on almost anything.
 Press **Space on the beat** to fire. You start on 1/4 notes; off-beat presses don't shoot and reset your combo (8+ in a row = stronger shots, "IN THE POCKET"). The ring around your ship closes in on the next grid point. Shots hit **minions** (little aliens launched from the boss's claws on bar downbeats, swaying and shooting on the beat) and the **boss** (eye = weak spot, ×2). Emptying the boss bar **staggers** it for a bar (no attacks, big bonus) and it refills.
 
 Minions drop upgrades: **R** fire rate (1/4 → 1/8 → 1/16 → 1/32), **P** power, **S** splitter (1 → 3 → 5 shots), **V** shot speed, **X** piercing.
+
+## Combo phrases & overdrive
+Every 15–25 s a run of **gold notes** (4 on Easy, 5 on Normal, 6 on Hard, joined by a gold line and labelled with the special it unlocks) falls in the lane. Hit every note of it and your ship fires an **overdrive** on the next beat:
+- **Beat Laser** — a beam straight up from your ship for 4 beats: burns the boss (eye ×2) and minions and soaks up enemy bullets in its path.
+- **Pulse Nova** — a ring of piercing shots from your ship on each of the next 4 beats.
+- **Purge** — every enemy bullet on screen is destroyed; score per bullet, a small heal and boss damage.
+
+Missing one gold note breaks the phrase. Mashing doesn't work: a press with no note in its window **locks all four lanes** for 1 / 1.5 / 2 beats (Easy / Normal / Hard).
+
+## Boss stun reward
+Emptying the boss bar stuns it for **2 bars** (no attacks, its bullets vanish) and pays **8,000 points (+2,000 more for each further stun), heals 30 HP and drops 2 weapon upgrades**.
 
 ## Song structure & special attacks
 After loading, each bar of the song is measured (drum / melody / bass activity, cymbal crashes and, for WAVs, loudness). That gives an intensity curve and a novelty curve; novelty peaks are section changes, and the biggest ones with an energy jump are the song's "drops". Special attacks land on:
@@ -37,6 +50,9 @@ Each is announced one bar ahead (WARNING banner flashing on the beat) and lasts 
 Master / Music / SFX sliders in the song menu and on the pause screen (Esc). Settings are saved to `user://settings.cfg`. Music plays on the `Music` audio bus and effects on `SFX`, so you can also add bus effects in Godot's Audio panel.
 
 During a song only the hit, power-up and lane (A S D F / miss) sounds play; firing and graze sounds are muted in `assets/theme.json → sfx_muted`.
+
+## Seeing everything in Godot
+Open **`scenes/asset_preview.tscn`** for a live overview of every sprite, the bullet/laser shaders, theme colours and sound effects. All assets show in the FileSystem dock: images, sounds, fonts, shaders, the JSON settings (double-click to edit), and the songs — `.mid` files show their tempo and tracks in the Inspector through the bundled *Hellbeat Tools* plugin (Project Settings → Plugins).
 
 ## Replacing assets
 Every sprite, sound, font, colour, text and tuning value lives in **`assets/`** — see **`assets/ASSETS.md`** for the full slot list (sizes, anchors, when each sound plays).
@@ -51,6 +67,8 @@ Overwrite a file with the same name and it's used next run. Delete a sprite and 
 
 ## BPM analysis & sync
 - Every song is analysed **once, when it's imported or first scanned**: MIDI tempo, and for WAVs the tempo + beat grid (onset autocorrelation, then a beat tracker that follows small drift). Results are cached in `user://cache`, shown in the song list, and the WAV analysis chart is reused so pressing Play doesn't re-analyse.
+- **Tempo in the file name:** end a file's name with its tempo — `boss_theme_128bpm.wav`, `boss theme 128 BPM.mid`, `loop (92.5bpm).wav` — and that tempo is used instead of detection. The tag is left out of the title, and files still pair up if only one of them has it.
+- **Set the tempo in the menu:** type the exact BPM next to *Tempo* and press **Set** (re-analyses the song; on MIDI songs the chart is re-timed to it). **Auto** goes back to the file/detected tempo. Priority: menu → `.json` → file name → detection.
 - If a WAV is detected at half/double speed, use the **½ BPM / 2× BPM** buttons (saved per song). A `bpm` value in the song's `.json` also forces the tempo.
 - In game everything runs on the song's beat grid: countdown (3-2-1-GO on beats), boss pulse/sway/tentacles, star surges, ship flame, laser telegraph length (in beats) and blink, power-up lane scrolling (in beats, with beat/bar lines), spiral/rotor pattern rotation per beat, bullet speed scaled by tempo. WAV-analysed hits are snapped to the 1/16 grid.
 - **Import songs…** in the menu copies picked `.mid/.wav/.json` files into your user songs folder and analyses them.
@@ -124,7 +142,9 @@ scripts/weapon.gd                 beat-timed player weapon + upgrades
 scripts/minions.gd                minions + weapon drops
 scripts/boss.gd / player.gd / starfield.gd / side_panel.gd   visuals
 tools/compose.py, make_sfx.py      regenerate the demo songs / default sound effects (Python + numpy)
-songs/                            demo songs (.mid + matching .wav); has .gdignore so Godot doesn't import them
+songs/                            demo songs (.mid + matching .wav)
+addons/hellbeat_tools/            editor plugin: lists .mid files and shows their tempo/tracks
+scenes/asset_preview.tscn         live overview of every asset (open it in the editor)
 ```
 Numbers live in `assets/gameplay.json`; the pattern rules themselves are in `bullet_field.gd`.
 
@@ -138,7 +158,7 @@ Numbers live in `assets/gameplay.json`; the pattern rules themselves are in `bul
 Each has 4 tracks (Lead, Arp, Bass, Drums), and the WAV is rendered from the same MIDI.
 
 ## Exporting
-`songs/` is ignored by the importer (`.gdignore`), so exported builds don't include it automatically. Copy the `songs` folder next to the exported executable. Also add `*.json` to the export preset's non-resource filters so `assets/theme.json` and `gameplay.json` ship.
+The game reads song files directly, so for an exported build either copy the `songs` folder next to the executable, or add `*.mid, *.wav` to the export preset's non-resource filters. Also add `*.json` to the export preset's non-resource filters so `assets/theme.json` and `gameplay.json` ship.
 
 ## Dev hook
 `godot --path . -- autotest <song_index> <source 0|1|2> <seconds> [shot.png] [difficulty 0|1|2]` runs a bot, prints stats and saves a screenshot.

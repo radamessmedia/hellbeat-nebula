@@ -86,3 +86,10 @@ save('pickup_weapon', seq([79, 84, 91], 0.05, 0.125, 14), 0.7)
 wv = np.concatenate([env(sq(660, 0.12, 0.5) * 0.8, decay=6), np.zeros(int(0.04 * SR)), env(sq(660, 0.12, 0.5) * 0.8, decay=6)])
 save('special_warning', wv, 0.6)
 print('extra sfx ok')
+
+# --- lane lockout / combo phrases / overdrive
+save('lane_lockout', np.concatenate([env(sq(196, 0.07, 0.5), decay=20), env(sq(147, 0.12, 0.5), decay=14)]), 0.45)
+save('phrase_complete', seq([72, 76, 79, 84, 88, 91], 0.045, 0.25, 10), 0.75)
+od = 0.7
+save('overdrive', env(sq(np.linspace(220, 880, int(od * SR)), od, 0.25) * 0.6 + noise(od, 6) * 0.25, a=0.05, decay=3), 0.6)
+print('overdrive sfx ok')

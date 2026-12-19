@@ -162,10 +162,11 @@ static func quantize(chart: Dictionary, tol: float) -> void:
 	chart.events.sort_custom(func(a, b): return a.t < b.t)
 
 
-## Adds power-up notes for the side lane, ON the beat grid.
+## Adds the side-lane notes, all ON the beat grid: power-ups, and gold combo phrases
+## (runs of notes on real hits; completing one triggers a player special).
 ## interval = [min_s, max_s] between notes (from gameplay.json, per difficulty).
 ## Deterministic per song title.
-static func finalize(chart: Dictionary, seed_text: String, offset_s: float, interval: Array) -> Dictionary:
+static func finalize(chart: Dictionary, seed_text: String, offset_s: float, interval: Array, phrase_cfg := {}) -> Dictionary:
 	if offset_s != 0.0:
 		for e in chart.events:
 			e.t += offset_s
@@ -186,39 +187,88 @@ static func finalize(chart: Dictionary, seed_text: String, offset_s: float, inte
 	var mx: float = interval[1] if interval.size() > 1 else 7.5
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(seed_text)
-	var lane_notes := []
-	var bag := []
 	var beats: PackedFloat32Array = chart.beats
 	var events: Array = chart.events
-	var t_next := maxf(3.0, mn * 0.6) + rng.randf_range(0.0, 1.5)
+
+	# candidate slots: every beat (and every 8th when phrases may use them),
+	# remembering whether a real drum/melody hit sits on it
+	var use8: bool = phrase_cfg.get("eighths", false)
+	var cands := []
 	var ei := 0
-	for bi in beats.size():
-		var bt := beats[bi]
-		if bt < t_next:
-			continue
-		if bt > chart.length - 2.5:
+	var nslots := beats.size() * (2 if use8 else 1)
+	for si in nslots:
+		var bpos := float(si) / (2.0 if use8 else 1.0)
+		var t := time_at(beats, bpos)
+		if t > chart.length - 2.5:
 			break
-		# find a non-bass hit on this beat (so the note matches something you hear)
-		while ei < events.size() and events[ei].t < bt - 0.06:
+		while ei < events.size() and events[ei].t < t - 0.06:
 			ei += 1
 		var hit = null
 		var k := ei
-		while k < events.size() and events[k].t <= bt + 0.06:
+		while k < events.size() and events[k].t <= t + 0.06:
 			if events[k].type != BASS:
 				hit = events[k]
 				break
 			k += 1
-		var overdue := bt > t_next + mx   # nothing on the beats for a while: place anyway
-		if hit == null and not overdue:
-			continue
-		if bag.is_empty():
-			bag = [Power.SPEED, Power.HP, Power.RESIST, Power.REGEN]
-			for i in range(bag.size() - 1, 0, -1):
-				var j := rng.randi_range(0, i)
-				var tmp = bag[i]; bag[i] = bag[j]; bag[j] = tmp
-		var lane: int = (int(hit.pitch) if hit != null else bi) % 4
-		lane_notes.append({"t": bt, "lane": lane, "power": bag.pop_back(), "state": 0})
-		t_next = bt + rng.randf_range(mn, mx)
+		cands.append({"t": t, "beat": bpos, "on_beat": is_equal_approx(bpos, floorf(bpos)), "hit": hit})
+
+	var lane_notes := []
+	var bag := []
+	var t_power := maxf(3.0, mn * 0.6) + rng.randf_range(0.0, 1.5)
+	var every: Array = phrase_cfg.get("every", [])
+	var plen: int = int(phrase_cfg.get("length", 0))
+	var ptypes: Array = phrase_cfg.get("types", ["beat_laser"])
+	var t_phrase: float = (float(every[0]) * 0.6 + rng.randf_range(0.0, 3.0)) if every.size() == 2 and plen > 0 else INF
+	var phrase_id := 0
+	var i := 0
+	while i < cands.size():
+		var c: Dictionary = cands[i]
+		# a combo phrase: the next `plen` slots that carry real hits, within two bars
+		if c.t >= t_phrase and c.hit != null:
+			var picks := []
+			var j := i
+			while j < cands.size() and picks.size() < plen:
+				var cj: Dictionary = cands[j]
+				if cj.hit != null and (picks.is_empty() or cj.t - picks[-1].t >= 0.17):
+					picks.append(cj)
+				if cj.beat - c.beat > 8.0:
+					break
+				j += 1
+			if picks.size() == plen:
+				var lane_prev := -1
+				var run := 0
+				var ptype: String = ptypes[phrase_id % ptypes.size()]
+				for n in plen:
+					var pc: Dictionary = picks[n]
+					var lane: int = int(pc.hit.pitch) % 4
+					run = run + 1 if lane == lane_prev else 0
+					if run >= 2:
+						lane = (lane + 1 + n) % 4   # no three in a row on one key
+						run = 0
+					lane_prev = lane
+					lane_notes.append({"t": pc.t, "lane": lane, "power": -1, "state": 0,
+						"phrase": phrase_id, "phrase_type": ptype, "phrase_last": n == plen - 1, "phrase_first": n == 0})
+				phrase_id += 1
+				var end_t: float = picks[-1].t
+				t_phrase = end_t + rng.randf_range(float(every[0]), float(every[1]))
+				t_power = maxf(t_power, end_t + 1.0)
+				while i < cands.size() and cands[i].t <= end_t:
+					i += 1
+				continue
+			t_phrase += 2.0   # not enough hits here; try a bit later
+		# a power-up: on a beat with a real hit, or anywhere once it's overdue
+		if c.on_beat and c.t >= t_power and (c.hit != null or c.t > t_power + mx):
+			if bag.is_empty():
+				bag = [Power.SPEED, Power.HP, Power.RESIST, Power.REGEN]
+				for q in range(bag.size() - 1, 0, -1):
+					var w := rng.randi_range(0, q)
+					var tmp = bag[q]; bag[q] = bag[w]; bag[w] = tmp
+			var lane2: int = (int(c.hit.pitch) if c.hit != null else int(c.beat)) % 4
+			lane_notes.append({"t": c.t, "lane": lane2, "power": bag.pop_back(), "state": 0, "phrase": -1})
+			t_power = c.t + rng.randf_range(mn, mx)
+		i += 1
+	lane_notes.sort_custom(func(x, y): return x.t < y.t)
+	chart.phrases = phrase_id
 	chart.lane_notes = lane_notes
 	return chart
 

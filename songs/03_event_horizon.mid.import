@@ -1,0 +1,14 @@
+[remap]
+
+importer="hellbeat.midi"
+type="Resource"
+uid="uid://dlwrsuock6twk"
+path="res://.godot/imported/03_event_horizon.mid-db81b43c768d4972a19a636115a87e56.res"
+
+[deps]
+
+source_file="res://songs/03_event_horizon.mid"
+dest_files=["res://.godot/imported/03_event_horizon.mid-db81b43c768d4972a19a636115a87e56.res"]
+
+[params]
+

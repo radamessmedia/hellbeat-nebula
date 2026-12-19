@@ -42,7 +42,7 @@ const DEFAULT_THEME := {
 		"hp_full": "#4dff80",
 		"hp_low": "#ff334d",
 		"boss_hp": "#ff4fa8", "boss_hp_bg": "#2a0f3a", "warning": "#ff3355", "warning_text": "#ffe14a",
-		"combo": "#7dffd6", "offbeat": "#ff5577", "beat_ring": "#7dffd6",
+		"combo": "#7dffd6", "offbeat": "#ff5577", "beat_ring": "#7dffd6", "phrase": "#ffd24a",
 	},
 	"sizes": {
 		"bullet_kick": 14.0, "bullet_snare": 12.0, "bullet_tom": 11.0, "bullet_crash": 13.0,
@@ -65,6 +65,7 @@ const DEFAULT_THEME := {
 		"bullet_harmony": ["#f3ecff", "#a98bff", "#5534d6"],
 		"bullet_player": ["#f0fffb", "#7dffd6", "#18b4ff"],
 	},
+	"player_laser_colors": {"core_color": "#f4fffd", "inner_color": "#46ffd2", "outer_color": "#2a7bff", "warn_color": "#46ffd2"},
 	"laser_colors": {"core_color": "#fff6fb", "inner_color": "#ff4fa8", "outer_color": "#8a1aff", "warn_color": "#ff3f7f"},
 	"energy_fx": {"glow": 1.0, "halo_falloff": 1.15, "motes": 6, "mote_brightness": 0.9, "mote_size_px": 1.7,
 		"flicker": 0.12, "wobble": 1.0, "laser_flow_speed": 1.0, "laser_sparks": 1.0, "laser_glow": 1.0},
@@ -147,18 +148,18 @@ const DEFAULT_GAMEPLAY := {
 		"intense_bar_fraction": 0.2
 	},
 	"damage": {
-		"_comment": "25% lower than the first prototype.",
-		"bullet": 6,
-		"harmony": 4.5,
-		"kick": 12,
-		"snare": 10.5,
-		"tom": 9,
-		"crash": 10.5,
-		"laser_per_second": 34,
-		"special_orb": 10,
-		"special_laser_per_second": 34,
-		"minion_bullet": 4.5,
-		"minion_contact": 12
+		"_comment": "Another 20% lower (40% below the first prototype overall).",
+		"bullet": 4.8,
+		"harmony": 3.6,
+		"kick": 9.6,
+		"snare": 8.4,
+		"tom": 7.2,
+		"crash": 8.4,
+		"laser_per_second": 27.2,
+		"special_orb": 8.0,
+		"special_laser_per_second": 27.2,
+		"minion_bullet": 3.6,
+		"minion_contact": 9.6
 	},
 	"weapon": {
 		"_comment": "Space fires only when pressed on the beat grid. rate levels: 0 = 1/4 notes, 1 = 1/8, 2 = 1/16, 3 = 1/32. Upgrades drop from minions.",
@@ -202,11 +203,19 @@ const DEFAULT_GAMEPLAY := {
 	},
 	"boss": {
 		"name": "HIVE OVERMIND",
-		"hp_per_minute": {"easy": 140, "normal": 200, "hard": 280},
+		"hp_per_minute": {
+			"easy": 140,
+			"normal": 200,
+			"hard": 280
+		},
 		"eye_crit_multiplier": 2.0,
-		"stagger_bars": 1,
-		"stagger_score": 3000,
-		"score_per_damage": 10
+		"stagger_bars": 2,
+		"stagger_score": 8000,
+		"score_per_damage": 10,
+		"stagger_score_step": 2000,
+		"stagger_heal": 30,
+		"stagger_drops": 2,
+		"_comment": "Stun reward: score (grows by stagger_score_step each stun), heal, weapon drops, and stagger_bars of no attacks."
 	},
 	"specials": {
 		"_comment": "Special attacks: on the last bar of every `every_bars` section, plus up to `max_extra` high-contrast moments found by the structure analysis. Each is announced one bar ahead.",
@@ -221,6 +230,57 @@ const DEFAULT_GAMEPLAY := {
 			"swarm",
 			"spiral"
 		]
+	},
+	"lane": {
+		"_comment": "Pressing A S D F with no note in its window locks all four lanes for this many beats (stops button-mashing for power-ups).",
+		"lockout_beats": {
+			"easy": 1.0,
+			"normal": 1.5,
+			"hard": 2.0
+		}
+	},
+	"overdrive": {
+		"_comment": "Combo phrases: gold runs of lane notes. Hit every note of one and your ship unleashes a special attack on the next beat.",
+		"phrase_every_seconds": {
+			"easy": [
+				14,
+				20
+			],
+			"normal": [
+				16,
+				24
+			],
+			"hard": [
+				18,
+				28
+			]
+		},
+		"phrase_length": {
+			"easy": 4,
+			"normal": 5,
+			"hard": 6
+		},
+		"allow_eighths": {
+			"easy": false,
+			"normal": false,
+			"hard": true
+		},
+		"types": [
+			"beat_laser",
+			"pulse_nova",
+			"purge"
+		],
+		"laser_beats": 4,
+		"laser_width": 26,
+		"laser_dps_boss": 40,
+		"laser_dps_minion": 14,
+		"nova_count": 16,
+		"nova_beats": 4,
+		"purge_score_per_bullet": 20,
+		"purge_heal": 8,
+		"purge_boss_damage_per_bullet": 0.4,
+		"phrase_note_score": 150,
+		"phrase_bonus_score": 1500
 	}
 }
 
