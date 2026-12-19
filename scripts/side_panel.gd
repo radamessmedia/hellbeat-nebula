@@ -18,8 +18,12 @@ const PHRASE_NAMES := {"beat_laser": "BEAT LASER", "pulse_nova": "PULSE NOVA", "
 const PANEL := Rect2(860, 0, 420, 720)
 const LANES := 4
 const LANE_W := 70.0
-const TOP_Y := 34.0
-const HIT_Y := 372.0
+# Layout: theme.json -> "side_panel_layout": "lane_bottom" (lane level with your ship,
+# stats on top - default) or "lane_top" (the original layout).
+var TOP_Y := 284.0
+var HIT_Y := 642.0
+var STATS_Y := 30.0
+var LABEL_Y := 270.0
 const KEY_LABELS := ["A", "S", "D", "F"]
 const POWER_NAMES := ["SPEED", "HP", "SHIELD", "REGEN"]
 const POWER_SHORT := ["SPD", "HP", "DEF", "REG"]
@@ -51,7 +55,15 @@ var _glow_mat: ShaderMaterial
 var _white: Texture2D
 
 
+func _apply_layout() -> void:
+	if String(Assets.theme_cfg.get("side_panel_layout", "lane_bottom")) == "lane_top":
+		TOP_Y = 34.0; HIT_Y = 372.0; STATS_Y = 448.0; LABEL_Y = 22.0
+	else:
+		TOP_Y = 284.0; HIT_Y = 642.0; STATS_Y = 30.0; LABEL_Y = 270.0
+
+
 func _ready() -> void:
+	_apply_layout()
 	_font = Assets.ui_font
 	var img := Image.create(4, 4, false, Image.FORMAT_RGBA8)
 	img.fill(Color.WHITE)
@@ -291,7 +303,7 @@ func _draw() -> void:
 		draw_string(_font, Vector2(x, HIT_Y - 22), "LOCKED", HORIZONTAL_ALIGNMENT_CENTER, w, 16, Color(red, 0.9))
 	if _judge_t > 0.0:
 		draw_string(_font, Vector2(x - 40, TOP_Y + 120 - (1.0 - _judge_t) * 20.0), _judge_text, HORIZONTAL_ALIGNMENT_CENTER, w + 80, 22, Color(_judge_col, _judge_t))
-	draw_string(_font, Vector2(PANEL.position.x, 22), "POWER-UP LANE", HORIZONTAL_ALIGNMENT_CENTER, PANEL.size.x, 14, Assets.color("text_dim"))
+	draw_string(_font, Vector2(PANEL.position.x, LABEL_Y), "POWER-UP LANE", HORIZONTAL_ALIGNMENT_CENTER, PANEL.size.x, 14, Assets.color("text_dim"))
 	_draw_stats()
 
 
@@ -306,7 +318,7 @@ func _draw_stats() -> void:
 	var bw := PANEL.size.x - 48
 	var txt := Assets.color("text")
 	var dim := Assets.color("text_dim")
-	var y := 448.0
+	var y := STATS_Y
 	draw_string(_font, Vector2(px, y - 6), "HULL", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, dim)
 	draw_string(_font, Vector2(px, y - 6), Assets.fmt_bpm(stats.get("bpm", 0.0)) + " BPM", HORIZONTAL_ALIGNMENT_RIGHT, bw, 13, dim)
 	var hp: float = stats.get("hp", 0.0)

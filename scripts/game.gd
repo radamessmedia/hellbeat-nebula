@@ -231,7 +231,7 @@ func _plan_timed() -> void:
 					timed.append({"t": _t_of_beat(land + float(k) / rpb), "kind": "rain", "step": k, "dt": spb / rpb,
 						"gap": float(rc.get("gap_px", {}).get(key2, 185)), "speed": float(rc.get("gap_speed_px", {}).get(key2, 140)),
 						"zig": int(rc.get("zigzag_every_rows", {}).get(key2, 4)), "spacing": float(rc.get("orb_spacing_px", 58)),
-						"fall": float(rc.get("fall_speed", 230))})
+						"fall": float(rc.get("fall_speed", 230)), "jitter": float(rc.get("jitter", {}).get(key2, 0.0))})
 			"spiral":
 				var steps2 := bpb * maxi(2, sub)
 				for k in steps2:
@@ -303,6 +303,7 @@ func _process(delta: float) -> void:
 	minions.now = t
 	minions.progress = clampf(t / maxf(1.0, float(chart.length)), 0.0, 1.0)
 	minions.upgrades = weapon.upgrade_count()
+	minions.weapon_factor = weapon.output_factor()
 	weapon.now = t
 	while _beat_i < chart.beats.size() and chart.beats[_beat_i] <= t:
 		_beat_i += 1
@@ -395,7 +396,7 @@ func _run_timed(e: Dictionary) -> void:
 		"nova_small":
 			bullets.special_nova(e.step, false, counts[_level] / 2)
 		"rain":
-			bullets.special_rain(e.step, e.dt, e.gap, e.speed, e.zig, e.spacing, e.fall)
+			bullets.special_rain(e.step, e.dt, e.gap, e.speed, e.zig, e.spacing, e.fall, e.jitter)
 		"spiral":
 			bullets.special_spiral(e.step, [3, 4, 5][_level])
 		"cross":

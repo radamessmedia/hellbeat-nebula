@@ -104,6 +104,17 @@ func upgrade_count() -> int:
 	return n - int(_cfg.get("start_rate_level", 0))
 
 
+## How much damage per second the weapon deals compared with a fresh one (power-shot streak
+## not counted, so streaks stay a reward). Minion HP follows this.
+func output_factor() -> float:
+	var rate := float(divisions()) / float([1, 2, 4, 8][clampi(int(_cfg.get("start_rate_level", 0)), 0, 3)])
+	var power: float = 1.0 + float(_cfg.power_per_level) * levels.power
+	var split := pow(1.0 + levels.split * 2.0, 0.6)       # side shots only partly hit one target
+	var pierce := 1.2 if levels.pierce > 0 else 1.0
+	var speed: float = 1.0 + 0.1 * levels.speed
+	return rate * power * split * pierce * speed
+
+
 ## Power-shot tier: +1 for every `power_shot_every` on-beat shots in a row (max 4).
 func power_tier() -> int:
 	return mini(combo / maxi(1, int(_cfg.get("power_shot_every", 16))), int(_cfg.get("power_shot_max_tier", 4)))

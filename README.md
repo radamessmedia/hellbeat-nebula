@@ -176,6 +176,7 @@ The game reads song files directly, so for an exported build either copy the `so
 
 
 ## Scaling, power shots and Meteor Rain (Dec 2026)
-- **Minions** start at 2/3 HP. HP and speed grow with song progress and with every weapon upgrade you hold (`minions` block in `assets/gameplay.json`: `start_hp_mult`, `hp_growth_by_song_end`, `hp_growth_per_upgrade`, `speed_growth_*`, `max_*_mult`).
+- **Minions** start at 2/3 HP. HP grows with song progress and follows your weapon's real damage output (fire rate x power x split x pierce), so upgrades are matched by tougher minions. They also move and fire faster later in the song (`minions` block in `assets/gameplay.json`: `start_hp_mult`, `hp_growth_by_song_end`, `hp_follows_weapon`, `speed_growth_*`, `fire_rate_growth_by_song_end`, `max_*_mult`).
 - **Power shots**: every 16 on-beat shots in a row raises the power tier (max 4). Each tier adds +50% damage and +35% size; tier 3+ pierces. One off-beat press resets the streak. Tune via `weapon.power_shot_*`; colours in `theme.json → energy_colors.bullet_power`; sprite `assets/sprites/bullet_power.png`; sound `assets/sfx/power_shot_up.wav`.
-- **Meteor Rain** now builds a winding corridor that starts above your ship and drifts slower than you can move. Tune per difficulty in `specials.rain` (`gap_px`, `gap_speed_px`, `zigzag_every_rows`, `rows_per_beat`, `orb_spacing_px`, `fall_speed`).
+- **Meteor Rain** now builds a winding corridor that starts above your ship and drifts slower than you can move. Tune per difficulty in `specials.rain` (`gap_px`, `gap_speed_px`, `zigzag_every_rows`, `rows_per_beat`, `orb_spacing_px`, `fall_speed`, `jitter` = chance the route turns unpredictably).
+- **Side panel layout**: `theme.json → side_panel_layout`: `lane_bottom` (ASDF lane level with your ship, stats on top; default) or `lane_top`.

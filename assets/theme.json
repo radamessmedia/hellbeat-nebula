@@ -143,5 +143,7 @@
     "outer_color": "#2a7bff",
     "warn_color": "#46ffd2"
   },
-  "_ui_comment": "Menu and pause/results look: assets/ui_theme.tres (Godot Theme editor). Menu texts and layout: scenes/menu.tscn."
+  "_ui_comment": "Menu and pause/results look: assets/ui_theme.tres (Godot Theme editor). Menu texts and layout: scenes/menu.tscn.",
+  "_side_panel_layout": "lane_bottom = ASDF lane at the bottom (level with your ship), stats on top. lane_top = original layout.",
+  "side_panel_layout": "lane_bottom"
 }

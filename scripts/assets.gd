@@ -15,6 +15,7 @@ const ProceduralArt = preload("res://scripts/procedural_art.gd")
 const DIR := "res://assets"
 
 const DEFAULT_THEME := {
+	"side_panel_layout": "lane_bottom",
 	"title": "HELLBEAT NEBULA",
 	"subtitle": "dodge the music  ·  catch power-ups on the beat",
 	"colors": {
@@ -186,7 +187,7 @@ const DEFAULT_GAMEPLAY := {
 		"power_shot_pierce_tier": 3
 	},
 	"minions": {
-		"_comment": "Little aliens launched from the boss's claws on bar downbeats. They shoot on the beat and drop weapon upgrades. HP and speed start low and grow with song progress AND with your weapon upgrades, so getting stronger doesn't trivialise them.",
+		"_comment": "Little aliens launched from the boss's claws. HP = base hp x start_hp_mult x (1 + hp_growth_by_song_end x progress) x (your weapon's damage output vs. a fresh weapon) ^ hp_follows_weapon. So a 1/8-note or split upgrade is matched by tougher minions (they still die faster than before the upgrade, just not trivially).",
 		"every_bars": {
 			"easy": 4,
 			"normal": 3,
@@ -206,12 +207,13 @@ const DEFAULT_GAMEPLAY := {
 		"speed": 70,
 		"score": 200,
 		"start_hp_mult": 0.667,
-		"hp_growth_by_song_end": 0.8,
-		"hp_growth_per_upgrade": 0.12,
-		"speed_growth_by_song_end": 0.35,
-		"speed_growth_per_upgrade": 0.04,
-		"max_hp_mult": 3.0,
-		"max_speed_mult": 1.8
+		"hp_growth_by_song_end": 1.2,
+		"speed_growth_by_song_end": 0.5,
+		"speed_growth_per_upgrade": 0.06,
+		"max_hp_mult": 12.0,
+		"max_speed_mult": 2.0,
+		"hp_follows_weapon": 0.8,
+		"fire_rate_growth_by_song_end": 0.5
 	},
 	"boss": {
 		"name": "HIVE OVERMIND",
@@ -243,29 +245,34 @@ const DEFAULT_GAMEPLAY := {
 			"spiral"
 		],
 		"rain": {
-			"_comment": "METEOR RAIN: rows of orbs fall from the top with one safe gap. The gap drifts at gap_speed_px per second (well under the ship's 300 px/s), starts above the ship and zigzags between the walls.",
+			"_comment": "METEOR RAIN: rows of orbs fall with one safe gap. The gaps form a narrow winding corridor: it starts above your ship, drifts at gap_speed_px per second (ship max is 300), turns every zigzag_every_rows rows and at the walls. Safe width is about gap_px - 28.",
 			"rows_per_beat": {
-				"easy": 1,
+				"easy": 2,
 				"normal": 2,
 				"hard": 2
 			},
 			"gap_px": {
-				"easy": 230,
-				"normal": 185,
-				"hard": 160
+				"easy": 150,
+				"normal": 118,
+				"hard": 100
 			},
 			"gap_speed_px": {
-				"easy": 110,
-				"normal": 140,
-				"hard": 170
+				"easy": 150,
+				"normal": 195,
+				"hard": 235
 			},
 			"zigzag_every_rows": {
 				"easy": 3,
-				"normal": 4,
-				"hard": 3
+				"normal": 3,
+				"hard": 2
 			},
-			"orb_spacing_px": 58,
-			"fall_speed": 230
+			"orb_spacing_px": 46,
+			"fall_speed": 230,
+			"jitter": {
+				"easy": 0.0,
+				"normal": 0.25,
+				"hard": 0.4
+			}
 		}
 	},
 	"lane": {

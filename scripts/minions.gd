@@ -25,6 +25,7 @@ var speed := 70.0
 var drop_chance := 0.65
 var progress := 0.0          # 0..1 through the song (set by the game)
 var upgrades := 0            # weapon upgrade levels collected (set by the game)
+var weapon_factor := 1.0     # player's weapon damage output vs. a fresh weapon (set by the game)
 var _cfg: Dictionary
 var _id := 0
 var _bag: Array = []
@@ -48,8 +49,9 @@ func setup(level: int) -> void:
 ## we are AND how many weapon upgrades the player has, so upgrading never makes them trivial.
 func hp_mult() -> float:
 	var m := float(_cfg.get("start_hp_mult", 0.667))
-	m *= 1.0 + float(_cfg.get("hp_growth_by_song_end", 0.8)) * progress + float(_cfg.get("hp_growth_per_upgrade", 0.12)) * upgrades
-	return minf(m, float(_cfg.get("max_hp_mult", 3.0)))
+	m *= 1.0 + float(_cfg.get("hp_growth_by_song_end", 1.2)) * progress
+	m *= pow(maxf(1.0, weapon_factor), float(_cfg.get("hp_follows_weapon", 0.8)))
+	return minf(m, float(_cfg.get("max_hp_mult", 12.0)))
 
 
 func speed_mult() -> float:
@@ -136,7 +138,7 @@ func update(delta: float) -> void:
 		m.pos.x = clampf(m.pos.x, 14.0, 846.0)
 		# fire on the beat
 		if beat >= m.next_fire:
-			m.next_fire += fire_every
+			m.next_fire += fire_every / (1.0 + float(_cfg.get("fire_rate_growth_by_song_end", 0.0)) * progress)
 			if m.pos.y > 40.0 and m.pos.y < 560.0 and player.alive:
 				var a := rad_to_deg((player.position - m.pos).angle())
 				bullets.spawn(m.pos, a, 190.0, "bullet_harmony", float(dmg.minion_bullet))

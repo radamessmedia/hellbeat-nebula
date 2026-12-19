@@ -491,7 +491,7 @@ var rain_log: Array = []      # [time, gap x, fall speed] per row (used by the t
 var _rain_x := 430.0
 var _rain_dir := 1.0
 
-func special_rain(step: int, dt: float, gap_px: float, speed_px: float, zig_every: int, spacing: float, fall: float) -> void:
+func special_rain(step: int, dt: float, gap_px: float, speed_px: float, zig_every: int, spacing: float, fall: float, jitter := 0.0) -> void:
 	var half := gap_px * 0.5
 	var lo := half + 16.0
 	var hi := FIELD.size.x - half - 16.0
@@ -500,6 +500,10 @@ func special_rain(step: int, dt: float, gap_px: float, speed_px: float, zig_ever
 		_rain_dir = 1.0 if _rain_x < FIELD.size.x * 0.5 else -1.0   # head toward the open side
 	else:
 		if zig_every > 0 and step % zig_every == 0:
+			# on harder settings a turn is sometimes skipped or comes early, so the route can't be memorised
+			if randf() >= jitter * 0.5:
+				_rain_dir = -_rain_dir
+		elif jitter > 0.0 and randf() < jitter * 0.15:
 			_rain_dir = -_rain_dir
 		_rain_x += _rain_dir * speed_px * dt
 		if _rain_x < lo or _rain_x > hi:
