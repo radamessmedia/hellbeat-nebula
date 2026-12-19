@@ -15,13 +15,20 @@ The renderer is GL Compatibility, so it runs on almost anything.
 ## Difficulty
 | | Easy | Normal | Hard |
 |---|---|---|---|
-| Enemy shots locked to | 1/4 notes | 1/8 notes | 1/16 notes + 1/32 echoes in intense bars |
+| Finest grid for enemy shots (loud bars) | 1/4 notes | 1/8 notes | 1/16 notes + 1/32 echoes in the loudest bars |
+| Medium / quiet bars | 1/8 → 1/4 / 1/2 notes | 1/4 / 1/2 notes | 1/8 / 1/4 notes |
 | Power-up gap | 2–3.5 s | 2.5–4.5 s | 3.5–6 s |
 | Lane lock after a wrong press | 1 beat | 1.5 beats | 2 beats |
 | Combo phrase | 4 notes every 14–20 s | 5 notes every 16–24 s | 6 notes (8ths allowed) every 18–28 s |
-| Damage | ×0.6 | ×1 | ×1.3 (base damage is 40% lower than the first prototype) |
+| Damage | ×0.6 | ×1 | ×1.15 (base damage is 40% lower than the first prototype) |
 | Minions | every 4 bars, 2 HP | every 3 bars, 3 HP | every 2 bars, 4 HP |
 | Your timing window | ±120 ms | ±95 ms | ±75 ms |
+
+## Loudness-driven density and ease-in
+Each bar gets a **level** from how loud and busy it is (WAV loudness where there is audio; note velocity and density for MIDI), mixed with its rank inside the song so every track has peaks and valleys. Loud bars use the difficulty's finest grid, medium bars half as fine, quiet bars a quarter; bullet speed (×0.85 → ×1.12) and Hard's extra shots follow the level too. Every song **eases in**: the level ramps up over the first **8 / 16 / 32 bars** for short / medium (40+ bars) / long (96+ bars) songs. All of it is tunable in `gameplay.json → dynamics`.
+
+## Beat-synced lane glow
+The A S D F lane dividers are drawn by `assets/shaders/lane_glow.gdshader`: a quick flash on every beat (pink on the bar's first beat), a pulse of light running down to the hit line during each beat, and a faint laser-style shimmer. Colours: `theme.json → colors.lane_glow / lane_glow_bar`; strength: `energy_fx.lane_glow_strength`.
 
 ## Your weapon
 Press **Space on the beat** to fire. You start on 1/4 notes; off-beat presses don't shoot and reset your combo (8+ in a row = stronger shots, "IN THE POCKET"). The ring around your ship closes in on the next grid point. Shots hit **minions** (little aliens launched from the boss's claws on bar downbeats, swaying and shooting on the beat) and the **boss** (eye = weak spot, ×2). Emptying the boss bar **staggers** it for a bar (no attacks, big bonus) and it refills.
@@ -52,7 +59,10 @@ Master / Music / SFX sliders in the song menu and on the pause screen (Esc). Set
 During a song only the hit, power-up and lane (A S D F / miss) sounds play; firing and graze sounds are muted in `assets/theme.json → sfx_muted`.
 
 ## Seeing everything in Godot
-Open **`scenes/asset_preview.tscn`** for a live overview of every sprite, the bullet/laser shaders, theme colours and sound effects. All assets show in the FileSystem dock: images, sounds, fonts, shaders, the JSON settings (double-click to edit), and the songs — `.mid` files show their tempo and tracks in the Inspector through the bundled *Hellbeat Tools* plugin (Project Settings → Plugins).
+- **`scenes/menu.tscn` and `scenes/game.tscn` are real scenes:** open them and you'll see the menu layout, the boss, ship, stars and side lane drawn with your actual assets (the boss and lane glow animate in the editor). Move, resize or retext anything in the 2D view; the scripts find nodes by name.
+- **UI look:** `assets/ui_theme.tres` (double-click → Godot's Theme editor): button, panel, list and label styles, the title font, and the TitleLabel / CaptionLabel / PlayButton / CountdownLabel variations.
+- **`scenes/asset_preview.tscn`:** live overview of every sprite, the bullet/laser shaders, theme colours and sound effects.
+- **FileSystem dock:** images, sounds, fonts, shaders, the JSON settings (double-click to edit) and the songs — `.mid` files show their tempo and tracks in the Inspector through the bundled *Hellbeat Tools* plugin.
 
 ## Replacing assets
 Every sprite, sound, font, colour, text and tuning value lives in **`assets/`** — see **`assets/ASSETS.md`** for the full slot list (sizes, anchors, when each sound plays).
@@ -67,6 +77,7 @@ Overwrite a file with the same name and it's used next run. Delete a sprite and 
 
 ## BPM analysis & sync
 - Every song is analysed **once, when it's imported or first scanned**: MIDI tempo, and for WAVs the tempo + beat grid (onset autocorrelation, then a beat tracker that follows small drift). Results are cached in `user://cache`, shown in the song list, and the WAV analysis chart is reused so pressing Play doesn't re-analyse.
+- **Decimal tempos** (92.5, 127.3, 99.75…) are detected exactly: after a first estimate, the analyser fits the tempo through every drum hit in the song and polishes it with a comb filter, so the grid stays within ~10 ms from the first beat to the last. Very fast tracks can still be read at half speed — use **2× BPM** or a `174.6bpm` file tag.
 - **Tempo in the file name:** end a file's name with its tempo — `boss_theme_128bpm.wav`, `boss theme 128 BPM.mid`, `loop (92.5bpm).wav` — and that tempo is used instead of detection. The tag is left out of the title, and files still pair up if only one of them has it.
 - **Set the tempo in the menu:** type the exact BPM next to *Tempo* and press **Set** (re-analyses the song; on MIDI songs the chart is re-timed to it). **Auto** goes back to the file/detected tempo. Priority: menu → `.json` → file name → detection.
 - If a WAV is detected at half/double speed, use the **½ BPM / 2× BPM** buttons (saved per song). A `bpm` value in the song's `.json` also forces the tempo.

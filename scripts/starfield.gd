@@ -1,3 +1,4 @@
+@tool
 extends Node2D
 ## Starry background. Scroll speed follows the song's BPM and stars surge on every beat.
 ## Assets: sprites/star.png (optional), sprites/background.png (optional, drawn behind the stars),

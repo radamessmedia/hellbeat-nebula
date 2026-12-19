@@ -1,3 +1,4 @@
+@tool
 extends Node2D
 
 const ProceduralArt = preload("res://scripts/procedural_art.gd")
@@ -78,6 +79,8 @@ func flash(name: String, amount := 1.0) -> void:
 
 
 func _process(delta: float) -> void:
+	if Engine.is_editor_hint():
+		beat = Time.get_ticks_msec() / 1000.0 * 2.2   # animate the preview in the editor
 	mouth_open = maxf(0.0, mouth_open - delta * 5.0)
 	hurt_flash = maxf(0.0, hurt_flash - delta * 6.0)
 	stagger = maxf(0.0, stagger - delta)

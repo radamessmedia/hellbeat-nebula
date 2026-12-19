@@ -14,7 +14,7 @@ const ChiptuneSynth = preload("res://scripts/chiptune_synth.gd")
 const Structure = preload("res://scripts/structure.gd")
 
 const CACHE := "user://cache"
-const ANALYSIS_VERSION := 4     # bump to invalidate old caches
+const ANALYSIS_VERSION := 5     # bump to invalidate old caches
 
 
 ## Changes whenever one of the song's files changes.
@@ -113,8 +113,10 @@ static func load_song(song: Dictionary, source: int, opts: Dictionary, progress:
 	chart = ChartBuilder.finalize(chart, song.title, offset_s, opts.get("interval", [4.0, 7.5]), opts.get("phrases", {}))
 	# structure -> intense bars, sections and the special-attack plan; then lock shots to the grid
 	var st := Structure.analyze(chart)
-	var intense := Structure.intense_bars(st, float(opts.get("intense_fraction", 0.2)))
-	ChartBuilder.lock_to_grid(chart, maxi(1, int(opts.get("grid", 8)) / 4), intense, st.bpb, bool(opts.get("echoes", false)))
+	var dyn: Dictionary = opts.get("dynamics", {})
+	var levels := ChartBuilder.bar_levels(st.intensity, dyn)
+	chart.bar_levels = levels
+	ChartBuilder.lock_to_grid(chart, float(opts.get("grid", 8)) / 4.0, levels, st.bpb, bool(opts.get("echoes", false)), dyn)
 	chart.structure = st
 	chart.specials = Structure.plan_specials(st, opts.get("specials", {}))
 	r.chart = chart

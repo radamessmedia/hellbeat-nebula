@@ -1,3 +1,4 @@
+@tool
 extends Node2D
 ## The ship. Arrow keys / left stick to move, hold Space/Shift to focus (slow + show hitbox).
 ## Sprites: ship.png, ship_flame.png. Numbers come from assets/gameplay.json "player".
@@ -17,6 +18,10 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if Engine.is_editor_hint():
+		beat = Time.get_ticks_msec() / 1000.0 * 2.2
+		queue_redraw()
+		return
 	_t += delta
 	invuln = maxf(0.0, invuln - delta)
 	if alive:

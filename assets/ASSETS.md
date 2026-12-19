@@ -11,12 +11,18 @@ Open **`scenes/asset_preview.tscn`** in the editor: one page showing every sprit
 - **Shaders** — double-click to edit; the asset preview and the game update live.
 - **Songs** (`songs/`) — WAVs preview in the Inspector; `.mid` files show their tempo, length and tracks in the Inspector (via the bundled *Hellbeat Tools* editor plugin, enabled in Project Settings → Plugins). Edit MIDI in your DAW and save over the file.
 
+## UI theme — `assets/ui_theme.tres`
+
+Godot Theme resource for the menu, pause and results screens: button/panel/list/field styles, label colours, the title font and the type variations TitleLabel, SubtitleLabel, CaptionLabel, FooterLabel, PlayButton and CountdownLabel. Double-click it to open Godot's Theme editor. Menu texts and layout are in `scenes/menu.tscn`; the pause/results boxes in `scenes/game.tscn` (UI → Root).
+
 ## Bullet & laser shaders — `assets/shaders/`
 
 By default bullets and lasers are drawn by two shaders (`theme.json → "bullet_style": "energy"`, `"laser_style": "energy"`):
 - `energy_bullet.gdshader` — white-hot core with a soft inner → mid → outer gradient, rippling plasma edge, shimmering halo and light motes orbiting each shot. Colours per bullet type: `theme.json → energy_colors` (`[inner, mid, outer]`).
 - `energy_laser.gdshader` — hot core, energy pulses flowing out from the eye, breathing width, sparks peeling off the edges, muzzle flare; the warning is a dashed line that brightens as it charges. Colours: `theme.json → laser_colors`.
 - Quick knobs without touching the shader code: `theme.json → energy_fx` (glow, halo falloff, number/size/brightness of motes, flicker, wobble, laser flow speed, sparks, laser glow).
+
+- **lane_glow.gdshader** — the beat-synced glow on the A S D F lane dividers. Colours: `colors.lane_glow` / `lane_glow_bar`; strength: `energy_fx.lane_glow_strength`.
 
 Set a style to `"sprite"` to use the `bullet_*` / `laser*` PNGs below instead.
 
@@ -109,6 +115,7 @@ Title/subtitle text, every UI and effect colour, bullet sizes, laser width, boss
 
 ## Gameplay tuning — `assets/gameplay.json`
 
+- `dynamics` — loudness-driven shot density and the ease-in: ease length by song length, grid thresholds, bullet speed range, when Hard's extras and 1/32 echoes kick in.
 - `difficulty.*.grid` — note value every enemy shot is locked to: Easy 4 (1/4 notes), Normal 8 (1/8), Hard 16 (1/16). `thirty_second_echoes` adds 1/32 follow-up shots in the most intense bars (Hard). Also bullet speed, damage, laser warning (beats), lead-in (beats), `fire_window_ms` for your weapon timing.
 - `powerups` — gap between power-up notes per difficulty (harder = fewer) and their strength.
 - `lane` — how many beats the lanes lock after a wrong A S D F press.

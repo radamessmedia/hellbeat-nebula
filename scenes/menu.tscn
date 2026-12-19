@@ -1,10 +1,234 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=4 format=3]
 
-[ext_resource type="Script" path="res://scripts/menu.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/menu.gd" id="1_menu"]
+[ext_resource type="Theme" path="res://assets/ui_theme.tres" id="2_theme"]
+[ext_resource type="Script" path="res://scripts/starfield.gd" id="3_stars"]
 
 [node name="Menu" type="Control"]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-script = ExtResource("1")
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("2_theme")
+script = ExtResource("1_menu")
+
+[node name="Starfield" type="Node2D" parent="."]
+script = ExtResource("3_stars")
+area = Rect2(0, 0, 1280, 720)
+count = 340
+
+[node name="Title" type="Label" parent="."]
+layout_mode = 0
+offset_top = 24.0
+offset_right = 1280.0
+offset_bottom = 96.0
+theme_type_variation = &"TitleLabel"
+text = "HELLBEAT NEBULA"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Subtitle" type="Label" parent="."]
+layout_mode = 0
+offset_top = 98.0
+offset_right = 1280.0
+offset_bottom = 128.0
+theme_type_variation = &"SubtitleLabel"
+text = "dodge the music  ·  catch power-ups on the beat"
+horizontal_alignment = 1
+
+[node name="SongPanel" type="PanelContainer" parent="."]
+layout_mode = 0
+offset_left = 70.0
+offset_top = 140.0
+offset_right = 630.0
+offset_bottom = 678.0
+
+[node name="VBox" type="VBoxContainer" parent="SongPanel"]
+layout_mode = 2
+
+[node name="Caption" type="Label" parent="SongPanel/VBox"]
+layout_mode = 2
+theme_type_variation = &"CaptionLabel"
+text = "SELECT SONG"
+
+[node name="SongList" type="ItemList" parent="SongPanel/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(520, 360)
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="Status" type="Label" parent="SongPanel/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"FooterLabel"
+theme_override_font_sizes/font_size = 13
+text = "3 songs · all analysed"
+
+[node name="Buttons" type="HBoxContainer" parent="SongPanel/VBox"]
+layout_mode = 2
+
+[node name="ImportButton" type="Button" parent="SongPanel/VBox/Buttons"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Import songs…"
+
+[node name="RescanButton" type="Button" parent="SongPanel/VBox/Buttons"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Rescan"
+
+[node name="FolderButton" type="Button" parent="SongPanel/VBox/Buttons"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Open folder"
+
+[node name="OptionsPanel" type="PanelContainer" parent="."]
+layout_mode = 0
+offset_left = 660.0
+offset_top = 140.0
+offset_right = 1210.0
+offset_bottom = 678.0
+
+[node name="VBox" type="VBoxContainer" parent="OptionsPanel"]
+layout_mode = 2
+theme_override_constants/separation = 7
+
+[node name="Info" type="Label" parent="OptionsPanel/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(500, 52)
+layout_mode = 2
+text = "Song title
+song.mid  +  song.wav"
+autowrap_mode = 3
+
+[node name="BpmRow" type="HBoxContainer" parent="OptionsPanel/VBox"]
+layout_mode = 2
+
+[node name="BpmLabel" type="Label" parent="OptionsPanel/VBox/BpmRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(300, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.7, 0.4, 1, 1)
+text = "BPM  150  ·  0:54"
+
+[node name="HalfButton" type="Button" parent="OptionsPanel/VBox/BpmRow"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Detected tempo is double the real one"
+text = "½ BPM"
+
+[node name="DoubleButton" type="Button" parent="OptionsPanel/VBox/BpmRow"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Detected tempo is half the real one"
+text = "2× BPM"
+
+[node name="TempoRow" type="HBoxContainer" parent="OptionsPanel/VBox"]
+layout_mode = 2
+
+[node name="Caption" type="Label" parent="OptionsPanel/VBox/TempoRow"]
+layout_mode = 2
+theme_type_variation = &"CaptionLabel"
+text = "Tempo  "
+
+[node name="BpmSpin" type="SpinBox" parent="OptionsPanel/VBox/TempoRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(140, 0)
+layout_mode = 2
+min_value = 40.0
+max_value = 300.0
+step = 0.01
+value = 120.0
+suffix = "BPM"
+
+[node name="SetBpmButton" type="Button" parent="OptionsPanel/VBox/TempoRow"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Use exactly this tempo (re-analyses the song)"
+text = "Set"
+
+[node name="AutoBpmButton" type="Button" parent="OptionsPanel/VBox/TempoRow"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Back to the detected / file tempo"
+text = "Auto"
+
+[node name="SourceCaption" type="Label" parent="OptionsPanel/VBox"]
+layout_mode = 2
+theme_type_variation = &"CaptionLabel"
+text = "Chart / audio source"
+
+[node name="SourceOption" type="OptionButton" parent="OptionsPanel/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="DifficultyCaption" type="Label" parent="OptionsPanel/VBox"]
+layout_mode = 2
+theme_type_variation = &"CaptionLabel"
+text = "Difficulty  (harder = faster shots, fewer power-ups)"
+
+[node name="DifficultyOption" type="OptionButton" parent="OptionsPanel/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+selected = 1
+item_count = 3
+popup/item_0/text = "Easy"
+popup/item_0/id = 0
+popup/item_1/text = "Normal"
+popup/item_1/id = 1
+popup/item_2/text = "Hard"
+popup/item_2/id = 2
+
+[node name="OffsetRow" type="HBoxContainer" parent="OptionsPanel/VBox"]
+layout_mode = 2
+
+[node name="Caption" type="Label" parent="OptionsPanel/VBox/OffsetRow"]
+layout_mode = 2
+theme_type_variation = &"CaptionLabel"
+text = "Audio offset (ms)  "
+
+[node name="OffsetSpin" type="SpinBox" parent="OptionsPanel/VBox/OffsetRow"]
+unique_name_in_owner = true
+layout_mode = 2
+min_value = -300.0
+max_value = 300.0
+step = 5.0
+
+[node name="PlayButton" type="Button" parent="OptionsPanel/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+theme_type_variation = &"PlayButton"
+text = "PLAY"
+
+[node name="MixerCaption" type="Label" parent="OptionsPanel/VBox"]
+layout_mode = 2
+theme_type_variation = &"CaptionLabel"
+text = "Mixer"
+
+[node name="Mixer" type="VBoxContainer" parent="OptionsPanel/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Footer" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 70.0
+offset_top = 688.0
+offset_right = 1210.0
+offset_bottom = 712.0
+theme_type_variation = &"FooterLabel"
+text = "Move: arrows / stick   ·   Fire: Space on the beat   ·   Focus: Shift   ·   Lanes: A S D F   ·   Pause: Esc"
+clip_text = true
+
+[node name="FileDialog" type="FileDialog" parent="."]
+unique_name_in_owner = true
+title = "Import songs (.mid / .wav / .json)"
+size = Vector2i(900, 560)
+ok_button_text = "Open"
+file_mode = 1
+access = 2
+filters = PackedStringArray("*.mid, *.midi, *.wav, *.json ; Songs")
+use_native_dialog = true

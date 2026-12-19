@@ -8,31 +8,25 @@ extends Node2D
 const SongLoader = preload("res://scripts/song_loader.gd")
 const ChartBuilder = preload("res://scripts/chart_builder.gd")
 const Structure = preload("res://scripts/structure.gd")
-const Starfield = preload("res://scripts/starfield.gd")
-const Boss = preload("res://scripts/boss.gd")
-const Player = preload("res://scripts/player.gd")
-const BulletField = preload("res://scripts/bullet_field.gd")
 const SidePanel = preload("res://scripts/side_panel.gd")
-const Minions = preload("res://scripts/minions.gd")
-const Weapon = preload("res://scripts/weapon.gd")
 
 const FIELD := Rect2(0, 0, 860, 720)
 const SPECIAL_NAMES := {"nova": "NOVA BLOOM", "cross": "CROSS LOCK", "rain": "METEOR RAIN", "swarm": "HIVE SWARM", "spiral": "SPIRAL STORM"}
 
-var starfield: Node2D
-var boss: Node2D
-var player: Node2D
-var bullets: Node2D
-var minions: Node2D
-var weapon: Node2D
-var panel: Node2D
-var hud: Node2D
-var audio: AudioStreamPlayer
-var ui: CanvasLayer
-var center_label: Label
-var pause_box: Control
-var result_box: Control
-var result_label: Label
+# every node lives in scenes/game.tscn - move or restyle them there
+@onready var starfield: Node2D = $Starfield
+@onready var boss: Node2D = $Boss
+@onready var player: Node2D = $Player
+@onready var bullets: Node2D = $Bullets
+@onready var minions: Node2D = $Minions
+@onready var weapon: Node2D = $Weapon
+@onready var panel: Node2D = $SidePanel
+@onready var hud: Node2D = $HUD
+@onready var audio: AudioStreamPlayer = $Music
+@onready var center_label: Label = %CenterLabel
+@onready var pause_box: Control = %PauseBox
+@onready var result_box: Control = %ResultBox
+@onready var result_label: Label = %ResultBox.get_node("VBox/Title")
 
 var _thread: Thread
 var _progress := [0.0]
@@ -80,30 +74,8 @@ var _level := 1
 
 func _ready() -> void:
 	_level = Global.difficulty
-	starfield = Starfield.new()
-	starfield.area = FIELD
-	add_child(starfield)
-	boss = Boss.new()
-	boss.position = Vector2(430, 104)
-	add_child(boss)
-	minions = Minions.new()
-	add_child(minions)
-	bullets = BulletField.new()
-	add_child(bullets)
-	player = Player.new()
-	player.position = Vector2(430, 640)
-	add_child(player)
-	weapon = Weapon.new()
-	add_child(weapon)
-	hud = Node2D.new()
 	hud.draw.connect(_draw_hud)
-	add_child(hud)
-	panel = SidePanel.new()
-	add_child(panel)
-	audio = AudioStreamPlayer.new()
 	audio.volume_db = float(Assets.theme_cfg.get("music_volume_db", 0.0))
-	audio.bus = "Music"
-	add_child(audio)
 	for c in [starfield, boss, minions, bullets, player, weapon, hud, panel, audio]:
 		c.process_mode = Node.PROCESS_MODE_PAUSABLE
 	process_mode = Node.PROCESS_MODE_ALWAYS   # so Esc can unpause
@@ -155,6 +127,7 @@ func _ready() -> void:
 		"echoes": bool(d.get("thirty_second_echoes", false)),
 		"intense_fraction": float(sync.get("intense_bar_fraction", 0.2)),
 		"specials": Assets.gameplay.specials,
+		"dynamics": Assets.gameplay.get("dynamics", {}),
 		"phrases": {
 			"every": Assets.gameplay.overdrive.phrase_every_seconds[key],
 			"length": int(Assets.gameplay.overdrive.phrase_length[key]),
@@ -198,6 +171,9 @@ func _start_level() -> void:
 		spb = dl[dl.size() / 2]
 	else:
 		spb = 60.0 / maxf(30.0, float(chart.get("bpm", 120.0)))
+	# the analysed/MIDI tempo is exact (decimals included); the median beat length is the fallback
+	if float(chart.get("bpm", 0.0)) > 0.0 and absf(60.0 / float(chart.bpm) - spb) / spb < 0.03:
+		spb = 60.0 / float(chart.bpm)
 	bpm = 60.0 / spb
 	bullets.setup(_level, bpm)
 	bullets.bass_lo = chart.bass_lo
@@ -265,8 +241,13 @@ func _plan_timed() -> void:
 	var bar := 2
 	while bar < n_bars - 2:
 		if not _bar_in_special(bar):
-			var inten: float = structure.intensity[bar]
-			var count := 1 + int(inten * 1.8) + (1 if _level == 2 else 0)
+			# wave size follows the music (and the ease-in); quiet bars get no wave
+			var lv: PackedFloat32Array = chart.get("bar_levels", structure.intensity)
+			var inten: float = lv[mini(bar, lv.size() - 1)]
+			if inten < 0.25:
+				bar += every
+				continue
+			var count := 1 + int(inten * 1.8) + (1 if _level == 2 and inten > 0.7 else 0)
 			var sec := Structure.section_of(structure, bar)
 			timed.append({"t": _t_of_beat(float(bar * bpb)), "kind": "minions", "count": count, "mode": modes[sec % modes.size()], "wave": wave})
 			wave += 1
@@ -335,6 +316,7 @@ func _process(delta: float) -> void:
 		while _bi < bass_events.size() and bass_events[_bi].t - bullets.laser_warn <= t:
 			var be: Dictionary = bass_events[_bi]
 			if state == "playing" and _special_active(be.t).is_empty() and boss.stagger <= 0.0:
+				bullets.level = float(be.get("level", 1.0))
 				bullets.add_laser(be)
 			_bi += 1
 		while _ti < timed.size() and timed[_ti].t <= t:
@@ -396,6 +378,7 @@ func _process(delta: float) -> void:
 
 
 func _run_timed(e: Dictionary) -> void:
+	bullets.level = 1.0
 	var counts := [10, 14, 18]
 	match String(e.kind):
 		"nova":
@@ -671,77 +654,18 @@ func _push_stats() -> void:
 
 # ------------------------------------------------------------------ UI
 func _build_ui() -> void:
-	ui = CanvasLayer.new()
-	ui.process_mode = Node.PROCESS_MODE_ALWAYS
-	add_child(ui)
-	center_label = Label.new()
-	center_label.position = Vector2(0, 300)
-	center_label.size = Vector2(860, 160)
-	center_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	center_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	if Assets.title_font:
-		center_label.add_theme_font_override("font", Assets.title_font)
-	center_label.add_theme_font_size_override("font_size", 36)
-	center_label.add_theme_color_override("font_color", Assets.color("title"))
-	center_label.add_theme_color_override("font_outline_color", Assets.color("title_outline"))
-	center_label.add_theme_constant_override("outline_size", 10)
-	ui.add_child(center_label)
-	pause_box = _make_box("PAUSED", [["Resume", _toggle_pause], ["Restart", _restart], ["Quit to menu", _to_menu]])
-	var mix_title := Label.new()
-	mix_title.text = "MIXER"
-	mix_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	mix_title.add_theme_color_override("font_color", Assets.color("text_dim"))
-	pause_box.get_node("VBox").add_child(HSeparator.new())
-	pause_box.get_node("VBox").add_child(mix_title)
-	pause_box.get_node("VBox").add_child(Assets.make_mixer())
-	pause_box.position.y = 120
-	result_box = _make_box("", [["Retry", _restart], ["Song select", _to_menu]])
-	result_box.position.y = 110
-	result_label = result_box.get_node("VBox/Title")
-	result_label.add_theme_font_size_override("font_size", 20)
-
-
-func _make_box(title: String, buttons: Array) -> Control:
-	var box := PanelContainer.new()
-	box.visible = false
-	box.position = Vector2(215, 170)
-	box.custom_minimum_size = Vector2(430, 0)
-	box.theme = _ui_theme()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(Assets.color("panel_bg"), 0.94)
-	sb.border_color = Assets.color("panel_border")
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(6)
-	sb.set_content_margin_all(24)
-	box.add_theme_stylebox_override("panel", sb)
-	var v := VBoxContainer.new()
-	v.name = "VBox"
-	v.add_theme_constant_override("separation", 10)
-	box.add_child(v)
-	var l := Label.new()
-	l.name = "Title"
-	l.text = title
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_size_override("font_size", 30)
-	v.add_child(l)
-	for b in buttons:
-		var btn := Button.new()
-		btn.name = String(b[0]).split(" ")[0]
-		btn.text = b[0]
-		btn.custom_minimum_size = Vector2(0, 40)
+	if Assets.ui_font != ThemeDB.fallback_font:
+		var root: Control = $UI/Root
+		root.theme = root.theme.duplicate()
+		root.theme.default_font = Assets.ui_font
+	%Mixer.add_child(Assets.make_mixer())
+	var actions := {"PauseBox/VBox/Resume": _toggle_pause, "PauseBox/VBox/Restart": _restart, "PauseBox/VBox/Quit": _to_menu,
+		"ResultBox/VBox/Retry": _restart, "ResultBox/VBox/Song": _to_menu}
+	for path in actions:
+		var btn: Button = $UI/Root.get_node(path)
 		btn.pressed.connect(func(): Assets.play("ui_select"))
-		btn.pressed.connect(b[1])
+		btn.pressed.connect(actions[path])
 		btn.focus_entered.connect(func(): Assets.play("ui_move", -6.0))
-		v.add_child(btn)
-	ui.add_child(box)
-	return box
-
-
-func _ui_theme() -> Theme:
-	var th := Theme.new()
-	th.default_font = Assets.ui_font
-	th.default_font_size = 18
-	return th
 
 
 func _toggle_pause() -> void:

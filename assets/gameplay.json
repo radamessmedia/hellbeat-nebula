@@ -48,7 +48,7 @@
     "normal": {
       "grid": 8,
       "thirty_second_echoes": false,
-      "bullet_speed": 1.0,
+      "bullet_speed": 0.97,
       "damage": 1.0,
       "laser_warning_beats": 1.5,
       "extra_shots": false,
@@ -58,12 +58,12 @@
     "hard": {
       "grid": 16,
       "thirty_second_echoes": true,
-      "bullet_speed": 1.15,
-      "damage": 1.3,
-      "laser_warning_beats": 1.0,
+      "bullet_speed": 1.06,
+      "damage": 1.15,
+      "laser_warning_beats": 1.25,
       "extra_shots": true,
-      "lead_in_beats": 4,
-      "fire_window_ms": 75
+      "lead_in_beats": 8,
+      "fire_window_ms": 80
     }
   },
   "sync": {
@@ -208,5 +208,21 @@
     "purge_boss_damage_per_bullet": 0.4,
     "phrase_note_score": 150,
     "phrase_bonus_score": 1500
+  },
+  "dynamics": {
+    "_comment": "Shot density follows the music: each bar gets a level 0..1 from its loudness/busyness. Loud bars use the difficulty's full grid, medium bars half as fine, quiet bars a quarter. The first ease bars ramp up from ease_start. Bullet speed and Hard's extra shots also follow the level.",
+    "ease_bars_short": 8,
+    "ease_bars_medium": 16,
+    "ease_bars_long": 32,
+    "medium_song_bars": 40,
+    "long_song_bars": 96,
+    "ease_start": 0.3,
+    "full_grid_above": 0.7,
+    "half_grid_above": 0.38,
+    "speed_quiet": 0.85,
+    "speed_loud": 1.12,
+    "extra_shots_above": 0.72,
+    "echo_above": 0.8,
+    "rank_weight": 0.5
   }
 }

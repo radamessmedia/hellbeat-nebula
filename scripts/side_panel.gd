@@ -1,3 +1,4 @@
+@tool
 extends Node2D
 ## Right-hand screen: Guitar-Hero style highway where power-ups fall like notes,
 ## plus the status readout. The highway scrolls in BEATS (gameplay.json sync.lane_scroll_beats),
@@ -45,10 +46,25 @@ var _lockout_from := 0.0
 var _phrase_len := {}             # phrase id -> number of notes
 var _phrase_hits := {}            # phrase id -> notes hit so far
 var _phrase_dead := {}            # phrase id -> true once a note was missed
+var _glow: Node2D                 # lane dividers drawn by assets/shaders/lane_glow.gdshader
+var _glow_mat: ShaderMaterial
+var _white: Texture2D
 
 
 func _ready() -> void:
 	_font = Assets.ui_font
+	var img := Image.create(4, 4, false, Image.FORMAT_RGBA8)
+	img.fill(Color.WHITE)
+	_white = ImageTexture.create_from_image(img)
+	_glow_mat = ShaderMaterial.new()
+	_glow_mat.shader = load("res://assets/shaders/lane_glow.gdshader")
+	_glow_mat.set_shader_parameter("glow_color", Assets.color("lane_glow"))
+	_glow_mat.set_shader_parameter("bar_color", Assets.color("lane_glow_bar"))
+	_glow_mat.set_shader_parameter("strength", float(Assets.theme_cfg.get("energy_fx", {}).get("lane_glow_strength", 1.0)))
+	_glow = Node2D.new()
+	_glow.material = _glow_mat
+	_glow.draw.connect(_draw_glow)
+	add_child(_glow)
 	scroll_beats = float(Assets.gp("sync", "lane_scroll_beats", 4.0))
 	window = float(Assets.gp("powerups", "hit_window_ms", 130.0)) / 1000.0
 	perfect_window = float(Assets.gp("powerups", "perfect_window_ms", 50.0)) / 1000.0
@@ -145,7 +161,29 @@ func _judge(text: String, col: Color) -> void:
 	_judge_t = 1.0
 
 
+func _process(delta: float) -> void:
+	if Engine.is_editor_hint():     # animate the lane glow in the editor preview
+		beat = Time.get_ticks_msec() / 1000.0 * 2.2
+		update(delta)
+
+
+func _draw_glow() -> void:
+	var x := x0()
+	for i in LANES + 1:
+		var lx := x + i * LANE_W
+		_glow.draw_texture_rect(_white, Rect2(lx - 14.0, TOP_Y, 28.0, HIT_Y - TOP_Y), false)
+
+
 func update(delta: float) -> void:
+	# beat-synced strobe for the lane dividers
+	var ph := 1.0
+	var accent := 0.0
+	if beat >= 0.0:
+		ph = beat - floorf(beat)
+		accent = 1.0 if int(floorf(beat)) % maxi(1, beats_per_bar) == 0 else 0.0
+	_glow_mat.set_shader_parameter("beat_phase", ph)
+	_glow_mat.set_shader_parameter("bar_accent", accent)
+	_glow.queue_redraw()
 	for i in LANES:
 		_lane_flash[i] = move_toward(_lane_flash[i], 0.0, delta * 5.0)
 	_judge_t = maxf(0.0, _judge_t - delta * 0.9)
@@ -191,8 +229,8 @@ func _draw() -> void:
 			draw_rect(Rect2(lx, TOP_Y, LANE_W, HIT_Y - TOP_Y), Color(power_colors[i], 0.12 * _lane_flash[i]))
 		elif _lane_flash[i] < 0.0:
 			draw_rect(Rect2(lx, TOP_Y, LANE_W, HIT_Y - TOP_Y), Color(Assets.color("offbeat"), 0.2 * -_lane_flash[i]))
-		draw_line(Vector2(lx, TOP_Y), Vector2(lx, HIT_Y + 40), Color(lane_col, 0.6), 1.0)
-	draw_line(Vector2(x + w, TOP_Y), Vector2(x + w, HIT_Y + 40), Color(lane_col, 0.6), 1.0)
+		draw_line(Vector2(lx, TOP_Y), Vector2(lx, HIT_Y + 40), Color(lane_col, 0.3), 1.0)
+	draw_line(Vector2(x + w, TOP_Y), Vector2(x + w, HIT_Y + 40), Color(lane_col, 0.3), 1.0)
 	# beat lines: one per beat, brighter on the bar
 	var bl := Assets.color("beat_line")
 	var first := int(floorf(beat))
@@ -258,6 +296,10 @@ func _draw() -> void:
 
 
 func _draw_stats() -> void:
+	if stats.is_empty() and Engine.is_editor_hint():
+		stats = {"hp": 82.0, "max_hp": 100.0, "score": 12345, "graze": 12, "stacks": [1, 0, 2, 0], "bpm": 150.0,
+			"buff_text": ["+10%", "MAX 100", "-16%", "+0.0/s"], "weapon": {"rate": 1, "power": 0, "split": 1, "speed": 0, "pierce": 0},
+			"rate_name": "1/8", "combo": 6, "kills": 3, "title": "Editor preview", "difficulty": "Normal", "progress": 0.4}
 	if stats.is_empty():
 		return
 	var px := PANEL.position.x + 24
@@ -266,7 +308,7 @@ func _draw_stats() -> void:
 	var dim := Assets.color("text_dim")
 	var y := 448.0
 	draw_string(_font, Vector2(px, y - 6), "HULL", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, dim)
-	draw_string(_font, Vector2(px, y - 6), "%d BPM" % int(round(stats.get("bpm", 0.0))), HORIZONTAL_ALIGNMENT_RIGHT, bw, 13, dim)
+	draw_string(_font, Vector2(px, y - 6), Assets.fmt_bpm(stats.get("bpm", 0.0)) + " BPM", HORIZONTAL_ALIGNMENT_RIGHT, bw, 13, dim)
 	var hp: float = stats.get("hp", 0.0)
 	var mx: float = maxf(1.0, stats.get("max_hp", 100.0))
 	draw_rect(Rect2(px, y, bw, 14), Color(0.15, 0.05, 0.1))

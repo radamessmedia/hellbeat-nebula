@@ -273,12 +273,52 @@ static func finalize(chart: Dictionary, seed_text: String, offset_s: float, inte
 	return chart
 
 
-## Locks every enemy shot to the difficulty's note grid.
-##   div = subdivisions per beat (1 = 1/4 notes, 2 = 1/8, 4 = 1/16).
-## Only one shot per voice (or drum type) per grid slot survives, so Easy is genuinely
-## sparser, not just slower. With echoes on, lead shots that sit on an 8th in an intense
-## bar get a second shot 1/32 later.
-static func lock_to_grid(chart: Dictionary, div: int, intense_bars: Dictionary, bpb: int, echoes: bool) -> void:
+## Per-bar "level" 0..1: how loud/busy each bar is (structure intensity), scaled down over
+## the opening bars so every song eases in. Drives shot density, bullet speed and extras.
+##   ease bars: 8 for short songs, 16 for medium, 32 for long ones (gameplay.json "dynamics").
+static func bar_levels(intensity: PackedFloat32Array, cfg: Dictionary) -> PackedFloat32Array:
+	var n := intensity.size()
+	var ease := int(cfg.get("ease_bars_short", 8))
+	if n >= int(cfg.get("long_song_bars", 96)):
+		ease = int(cfg.get("ease_bars_long", 32))
+	elif n >= int(cfg.get("medium_song_bars", 40)):
+		ease = int(cfg.get("ease_bars_medium", 16))
+	var start := float(cfg.get("ease_start", 0.3))
+	# mix absolute loudness with each bar's rank inside the song, so even a song that is loud
+	# all the way through still has peaks and valleys for the density to follow
+	var sorted := Array(intensity)
+	sorted.sort()
+	var rank := PackedFloat32Array(); rank.resize(n)
+	for i in n:
+		rank[i] = float(sorted.bsearch(intensity[i])) / maxf(1.0, n - 1)
+	var mix := float(cfg.get("rank_weight", 0.5))
+	var out := PackedFloat32Array(); out.resize(n)
+	for i in n:
+		var ramp := 1.0
+		if i < ease:
+			var x := float(i) / float(ease)
+			ramp = lerpf(start, 1.0, x * x * (3.0 - 2.0 * x))
+		out[i] = clampf(lerpf(intensity[i], rank[i], mix) * ramp, 0.0, 1.0)
+	return out
+
+
+## Grid steps per beat for one bar: the difficulty's full grid only in loud bars,
+## half as fine in medium bars, a quarter in quiet ones (never coarser than half notes).
+static func grid_for_level(base: float, level: float, cfg: Dictionary) -> float:
+	if level >= float(cfg.get("full_grid_above", 0.62)):
+		return base
+	if level >= float(cfg.get("half_grid_above", 0.32)):
+		return maxf(0.5, base * 0.5)
+	return maxf(0.5, base * 0.25)
+
+
+## Locks every enemy shot to a note grid that follows the music:
+##   base = the difficulty's finest grid in steps per beat (1 = 1/4 notes, 2 = 1/8, 4 = 1/16);
+##   each bar uses base, base/2 or base/4 depending on its level (see grid_for_level).
+## Only one shot per voice (or drum type) per grid slot survives, so quiet passages and the
+## ease-in really are sparser. With echoes on, lead shots on an 8th in the loudest bars get a
+## second shot 1/32 later.
+static func lock_to_grid(chart: Dictionary, base: float, levels: PackedFloat32Array, bpb: int, echoes: bool, cfg: Dictionary) -> void:
 	var beats: PackedFloat32Array = chart.beats
 	if beats.size() < 2:
 		return
@@ -286,7 +326,11 @@ static func lock_to_grid(chart: Dictionary, div: int, intense_bars: Dictionary, 
 	var out := []
 	for e in chart.events:
 		var b := beat_at(beats, e.t)
-		var slot := int(roundf(b * div))
+		var bar := clampi(int(floorf(b / bpb)), 0, maxi(0, levels.size() - 1))
+		var level: float = levels[bar] if levels.size() > 0 else 1.0
+		var g := grid_for_level(base, level, cfg)
+		var slot_b := roundf(b * g) / g            # snapped beat position
+		var slot := int(roundf(slot_b * 16.0))     # common id on a 1/64 lattice
 		var key := ""
 		match int(e.type):
 			DRUM:
@@ -299,17 +343,17 @@ static func lock_to_grid(chart: Dictionary, div: int, intense_bars: Dictionary, 
 			continue
 		seen[key] = true
 		var ne: Dictionary = e.duplicate()
-		ne.t = time_at(beats, float(slot) / div)
+		ne.t = time_at(beats, slot_b)
+		ne.level = level
 		if int(e.type) == BASS:
 			ne.dur = maxf(0.12, (e.t + e.dur) - ne.t)
 		out.append(ne)
-		if echoes and int(e.type) == MELODY and int(e.voice) == 0:
-			var bar := int(floorf(float(slot) / div / bpb))
-			var on_eighth := (slot * 2) % div == 0 if div >= 2 else true
-			if intense_bars.has(bar) and on_eighth:
+		if echoes and int(e.type) == MELODY and int(e.voice) == 0 and level >= float(cfg.get("echo_above", 0.8)):
+			var on_eighth := is_equal_approx(fmod(slot_b * 2.0, 1.0), 0.0)
+			if on_eighth:
 				var echo: Dictionary = ne.duplicate()
-				echo.t = time_at(beats, float(slot) / div + 0.125)   # + 1/32 note (1/8 of a beat)
+				echo.t = time_at(beats, slot_b + 0.125)   # + 1/32 note (1/8 of a beat)
 				echo.echo = true
 				out.append(echo)
-	out.sort_custom(func(a, b): return a.t < b.t)
+	out.sort_custom(func(x, y): return x.t < y.t)
 	chart.events = out

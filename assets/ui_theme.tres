@@ -1,0 +1,138 @@
+[gd_resource type="Theme" load_steps=10 format=3]
+
+[ext_resource type="FontFile" path="res://assets/fonts/title.ttf" id="1_title"]
+
+[sub_resource type="StyleBoxFlat" id="btn_normal"]
+content_margin_left = 10.0
+content_margin_top = 6.0
+content_margin_right = 10.0
+content_margin_bottom = 6.0
+bg_color = Color(0.13, 0.06, 0.24, 0.95)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.7, 0.4, 1, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="btn_hover"]
+content_margin_left = 10.0
+content_margin_top = 6.0
+content_margin_right = 10.0
+content_margin_bottom = 6.0
+bg_color = Color(0.26, 0.1, 0.45, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.8, 0.55, 1, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="btn_focus"]
+draw_center = false
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.75, 0.95, 1, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="panel"]
+content_margin_left = 18.0
+content_margin_top = 18.0
+content_margin_right = 18.0
+content_margin_bottom = 18.0
+bg_color = Color(0.02, 0.01, 0.05, 0.88)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.5, 0.25, 0.9, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="list_bg"]
+content_margin_left = 6.0
+content_margin_top = 6.0
+content_margin_right = 6.0
+content_margin_bottom = 6.0
+bg_color = Color(0.02, 0, 0.05, 0.7)
+
+[sub_resource type="StyleBoxFlat" id="list_sel"]
+bg_color = Color(0.45, 0.2, 0.75, 0.85)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="field"]
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+bg_color = Color(0.06, 0.03, 0.12, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.45, 0.3, 0.75, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[resource]
+default_font_size = 17
+Button/colors/font_color = Color(0.92, 0.93, 1, 1)
+Button/colors/font_hover_color = Color(1, 1, 1, 1)
+Button/styles/focus = SubResource("btn_focus")
+Button/styles/hover = SubResource("btn_hover")
+Button/styles/normal = SubResource("btn_normal")
+Button/styles/pressed = SubResource("btn_hover")
+CaptionLabel/base_type = &"Label"
+CaptionLabel/colors/font_color = Color(0.65, 0.6, 0.85, 1)
+CaptionLabel/font_sizes/font_size = 14
+CountdownLabel/base_type = &"Label"
+CountdownLabel/colors/font_color = Color(0.75, 0.95, 1, 1)
+CountdownLabel/colors/font_outline_color = Color(0.55, 0.1, 0.8, 1)
+CountdownLabel/constants/outline_size = 10
+CountdownLabel/font_sizes/font_size = 36
+CountdownLabel/fonts/font = ExtResource("1_title")
+FooterLabel/base_type = &"Label"
+FooterLabel/colors/font_color = Color(0.6, 0.58, 0.8, 1)
+FooterLabel/font_sizes/font_size = 12
+ItemList/colors/font_color = Color(0.85, 0.85, 0.95, 1)
+ItemList/colors/font_selected_color = Color(1, 1, 1, 1)
+ItemList/constants/v_separation = 10
+ItemList/styles/panel = SubResource("list_bg")
+ItemList/styles/selected = SubResource("list_sel")
+ItemList/styles/selected_focus = SubResource("list_sel")
+Label/colors/font_color = Color(0.9, 0.92, 1, 1)
+LineEdit/styles/normal = SubResource("field")
+OptionButton/styles/focus = SubResource("btn_focus")
+OptionButton/styles/hover = SubResource("btn_hover")
+OptionButton/styles/normal = SubResource("btn_normal")
+OptionButton/styles/pressed = SubResource("btn_hover")
+PanelContainer/styles/panel = SubResource("panel")
+PlayButton/base_type = &"Button"
+PlayButton/font_sizes/font_size = 22
+PlayButton/fonts/font = ExtResource("1_title")
+SubtitleLabel/base_type = &"Label"
+SubtitleLabel/colors/font_color = Color(1, 0.5, 0.85, 1)
+TitleLabel/base_type = &"Label"
+TitleLabel/colors/font_color = Color(0.75, 0.95, 1, 1)
+TitleLabel/colors/font_outline_color = Color(0.55, 0.1, 0.8, 1)
+TitleLabel/constants/outline_size = 14
+TitleLabel/font_sizes/font_size = 44
+TitleLabel/fonts/font = ExtResource("1_title")

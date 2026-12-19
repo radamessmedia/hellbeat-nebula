@@ -172,6 +172,10 @@ func effective_bpm(song: Dictionary) -> float:
 	return float(info.get("bpm", 0.0)) * bpm_mult(song)
 
 
+static func fmt_bpm(b: float) -> String:
+	return Assets.fmt_bpm(b)
+
+
 func available_sources(song: Dictionary) -> Array:
 	var out := []
 	if song.get("mid", "") != "":

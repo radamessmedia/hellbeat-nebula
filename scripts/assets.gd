@@ -1,3 +1,4 @@
+@tool
 extends Node
 ## Autoload "Assets": every replaceable asset goes through here.
 ##
@@ -42,7 +43,7 @@ const DEFAULT_THEME := {
 		"hp_full": "#4dff80",
 		"hp_low": "#ff334d",
 		"boss_hp": "#ff4fa8", "boss_hp_bg": "#2a0f3a", "warning": "#ff3355", "warning_text": "#ffe14a",
-		"combo": "#7dffd6", "offbeat": "#ff5577", "beat_ring": "#7dffd6", "phrase": "#ffd24a",
+		"combo": "#7dffd6", "offbeat": "#ff5577", "beat_ring": "#7dffd6", "phrase": "#ffd24a", "lane_glow": "#8a6bff", "lane_glow_bar": "#ff6bd6",
 	},
 	"sizes": {
 		"bullet_kick": 14.0, "bullet_snare": 12.0, "bullet_tom": 11.0, "bullet_crash": 13.0,
@@ -68,7 +69,7 @@ const DEFAULT_THEME := {
 	"player_laser_colors": {"core_color": "#f4fffd", "inner_color": "#46ffd2", "outer_color": "#2a7bff", "warn_color": "#46ffd2"},
 	"laser_colors": {"core_color": "#fff6fb", "inner_color": "#ff4fa8", "outer_color": "#8a1aff", "warn_color": "#ff3f7f"},
 	"energy_fx": {"glow": 1.0, "halo_falloff": 1.15, "motes": 6, "mote_brightness": 0.9, "mote_size_px": 1.7,
-		"flicker": 0.12, "wobble": 1.0, "laser_flow_speed": 1.0, "laser_sparks": 1.0, "laser_glow": 1.0},
+		"flicker": 0.12, "wobble": 1.0, "laser_flow_speed": 1.0, "laser_sparks": 1.0, "laser_glow": 1.0, "lane_glow_strength": 1.0},
 }
 
 const DEFAULT_GAMEPLAY := {
@@ -121,7 +122,7 @@ const DEFAULT_GAMEPLAY := {
 		"normal": {
 			"grid": 8,
 			"thirty_second_echoes": false,
-			"bullet_speed": 1.0,
+			"bullet_speed": 0.97,
 			"damage": 1.0,
 			"laser_warning_beats": 1.5,
 			"extra_shots": false,
@@ -131,12 +132,12 @@ const DEFAULT_GAMEPLAY := {
 		"hard": {
 			"grid": 16,
 			"thirty_second_echoes": true,
-			"bullet_speed": 1.15,
-			"damage": 1.3,
-			"laser_warning_beats": 1.0,
+			"bullet_speed": 1.06,
+			"damage": 1.15,
+			"laser_warning_beats": 1.25,
 			"extra_shots": true,
-			"lead_in_beats": 4,
-			"fire_window_ms": 75
+			"lead_in_beats": 8,
+			"fire_window_ms": 80
 		}
 	},
 	"sync": {
@@ -281,6 +282,22 @@ const DEFAULT_GAMEPLAY := {
 		"purge_boss_damage_per_bullet": 0.4,
 		"phrase_note_score": 150,
 		"phrase_bonus_score": 1500
+	},
+	"dynamics": {
+		"_comment": "Shot density follows the music: each bar gets a level 0..1 from its loudness/busyness. Loud bars use the difficulty's full grid, medium bars half as fine, quiet bars a quarter. The first ease bars ramp up from ease_start. Bullet speed and Hard's extra shots also follow the level.",
+		"ease_bars_short": 8,
+		"ease_bars_medium": 16,
+		"ease_bars_long": 32,
+		"medium_song_bars": 40,
+		"long_song_bars": 96,
+		"ease_start": 0.3,
+		"full_grid_above": 0.7,
+		"half_grid_above": 0.38,
+		"speed_quiet": 0.85,
+		"speed_loud": 1.12,
+		"extra_shots_above": 0.72,
+		"echo_above": 0.8,
+		"rank_weight": 0.5
 	}
 }
 
@@ -303,6 +320,8 @@ var volumes := {"Master": 1.0, "Music": 0.85, "SFX": 0.8}
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	reload()
+	if Engine.is_editor_hint():
+		return   # in the editor: only colours/sizes/textures, so scenes can draw their previews
 	_setup_buses()
 	_load_settings()
 	for i in 12:
@@ -327,6 +346,15 @@ func reload() -> void:
 
 
 # ---------------------------------------------------------------- lookups
+## "128", "92.5", "99.75": whole numbers without decimals, otherwise up to 2 decimals.
+static func fmt_bpm(b: float) -> String:
+	var r := snappedf(b, 0.01)
+	if absf(r - roundf(r)) < 0.005:
+		return "%d" % int(roundf(r))
+	var t := "%.2f" % r
+	return t.rstrip("0").rstrip(".")
+
+
 func color(key: String) -> Color:
 	var v = theme_cfg.colors.get(key, "#ff00ff")
 	return Color.html(v) if v is String else Color.MAGENTA

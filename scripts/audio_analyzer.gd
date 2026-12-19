@@ -150,7 +150,7 @@ static func analyze(mono: PackedFloat32Array, rate: float, bpm_hint: float = 0.0
 	var onset := PackedFloat32Array(); onset.resize(nf)
 	for f in nf:
 		onset[f] = f_low[f] + f_mid[f] + f_high[f]
-	var grid := _beat_grid(onset, fps, bpm_hint)
+	var grid := _beat_grid(onset, fps, bpm_hint, f_low)
 	# loudness curve at ~20 fps for the structure analysis
 	var energy := PackedFloat32Array()
 	var block := maxi(1, int(round(fps / 20.0)))
@@ -242,7 +242,56 @@ static func _peaks(flux: PackedFloat32Array, fps: float, min_gap_s: float, k: fl
 	return out
 
 
-static func _beat_grid(o: PackedFloat32Array, fps: float, bpm_hint: float) -> Dictionary:
+## Least-squares line y = a + b x. Returns [a, b].
+static func _line_fit(x: PackedFloat64Array, y: PackedFloat64Array) -> Array:
+	var mx := 0.0
+	var my := 0.0
+	for i in x.size():
+		mx += x[i]
+		my += y[i]
+	mx /= x.size()
+	my /= x.size()
+	var sxy := 0.0
+	var sxx := 0.0
+	for i in x.size():
+		sxy += (x[i] - mx) * (y[i] - my)
+		sxx += (x[i] - mx) * (x[i] - mx)
+	var b := sxy / sxx if sxx > 0.0 else 1.0
+	return [my - b * mx, b]
+
+
+## Comb score of a grid anchored at frame c on beat kc: beats at c + (k - kc) * period.
+static func _comb_c(c: PackedFloat32Array, anchor: float, period: float, kc: float) -> float:
+	var start := anchor - kc * period
+	while start < 0.0:
+		start += period
+	return _comb(c, start, period)
+
+
+## Sum of the strongest value within one frame of every grid point a0 + k * period.
+static func _comb(c: PackedFloat32Array, a0: float, period: float) -> float:
+	var s := 0.0
+	var t := a0
+	var n := c.size()
+	while t < n - 1:
+		var i := int(roundf(t))
+		s += maxf(c[maxi(i - 1, 0)], maxf(c[i], c[mini(i + 1, n - 1)]))
+		t += period
+	return s
+
+
+## Index of the strongest onset above `thr` between frames a and b, or -1.
+static func _strongest(o: PackedFloat32Array, a: int, b: int, thr: float) -> int:
+	var best := -1
+	var bv := thr
+	for i in range(maxi(0, a), mini(o.size() - 1, b) + 1):
+		if o[i] > bv:
+			bv = o[i]
+			best = i
+	return best
+
+
+static func _beat_grid(o: PackedFloat32Array, fps: float, bpm_hint: float, low := PackedFloat32Array()) -> Dictionary:
 	var n := o.size()
 	var m := _mean(o)
 	var x := PackedFloat32Array(); x.resize(n)
@@ -291,24 +340,123 @@ static func _beat_grid(o: PackedFloat32Array, fps: float, bpm_hint: float) -> Di
 		if s > best_s:
 			best_s = s
 			best_phi = ph
-	# phase-locked walk: each beat is nudged toward the strongest onset near it,
-	# so the grid follows small tempo drift in live/recorded material
-	var beats := PackedFloat32Array()
+	# 1) lock on: walk the grid and record the strongest onset near each predicted beat
 	var strong := m * 2.5
+	var ks := PackedFloat64Array()
+	var fs := PackedFloat64Array()
 	var t2 := best_phi
 	while t2 > period:
 		t2 -= period
+	var k := 0
 	while t2 < n:
-		var lo := maxi(0, int(t2 - period * 0.08))
-		var hi := mini(n - 1, int(t2 + period * 0.08))
-		var bi := -1
-		var bv := strong
-		for k in range(lo, hi + 1):
-			if o[k] > bv:
-				bv = o[k]
-				bi = k
+		var bi := _strongest(o, int(t2 - period * 0.12), int(t2 + period * 0.12), strong)
 		if bi >= 0:
-			t2 = lerpf(t2, float(bi), 0.35)
-		beats.append(t2 / fps)
+			ks.append(k)
+			fs.append(bi)
+			t2 = lerpf(t2, float(bi), 0.5)
 		t2 += period
+		k += 1
+	# 2) fit the exact tempo through every matched hit (least squares: frame = a + b * k).
+	#    This is what makes decimal tempos like 127.3 or 99.75 come out right: one 10 ms frame
+	#    is too coarse on its own, but a line through hundreds of hits is precise to ~0.01 BPM.
+	#    A tempo given by the player (bpm_hint) is kept exactly; only the phase is fitted.
+	var a0 := best_phi
+	if ks.size() >= 8:
+		var mk := 0.0
+		var mf := 0.0
+		for i in ks.size():
+			mk += ks[i]
+			mf += fs[i]
+		mk /= ks.size()
+		mf /= ks.size()
+		if bpm_hint <= 0.0:
+			var sxy := 0.0
+			var sxx := 0.0
+			for i in ks.size():
+				sxy += (ks[i] - mk) * (fs[i] - mf)
+				sxx += (ks[i] - mk) * (ks[i] - mk)
+			if sxx > 0.0:
+				period = sxy / sxx
+		a0 = mf - period * mk
+	# refine: walk the fitted line itself, take only hits close to it, refit (3 rounds),
+	# so syncopated kicks or hats can't drag the tempo
+	if bpm_hint <= 0.0 and ks.size() >= 8:
+		for it in 3:
+			var rk := PackedFloat64Array()
+			var rf := PackedFloat64Array()
+			var kk2 := 0
+			while a0 + kk2 * period < n:
+				var tp := a0 + kk2 * period
+				var bj := _strongest(o, int(tp - period * 0.07), int(tp + period * 0.07), strong)
+				if bj >= 0:
+					rk.append(kk2)
+					rf.append(bj)
+				kk2 += 1
+			if rk.size() < 8:
+				break
+			var fit := _line_fit(rk, rf)
+			period = fit[1]
+			a0 = fit[0]
+	# final tempo polish: try tempos very close to the fit and keep the one where the most
+	# onset energy lands on the grid across the WHOLE song (a comb filter). Syncopated hits
+	# near some beats can tilt a line fit; they can't outweigh every beat of the song.
+	if bpm_hint <= 0.0 and low.size() == n:
+		var w2 := PackedFloat32Array(); w2.resize(n)
+		for i in n:
+			w2[i] = o[i] + 2.0 * low[i]
+		var kc := floorf((n * 0.5 - a0) / period)         # anchor the grid mid-song
+		var c0 := a0 + kc * period
+		var best := [_comb_c(w2, c0, period, kc), c0, period]
+		var dp := -0.35
+		while dp <= 0.35:
+			var pp := period + dp
+			var dc := -3.0
+			while dc <= 3.0:
+				var sc := _comb_c(w2, c0 + dc, pp, kc)
+				if sc > best[0]:
+					best = [sc, c0 + dc, pp]
+				dc += 0.5
+			dp += 0.005
+		period = best[2]
+		a0 = best[1] - kc * period
+	while a0 > period:
+		a0 -= period
+	while a0 < 0.0:
+		a0 += period
+	# the hits we locked onto can be off-beats (hats, syncopated kicks), so choose the phase
+	# again with the fitted tempo: where on the grid do the low end (kick, bass) and all
+	# onsets line up best? The low band counts double because beats are where kicks land.
+	if low.size() == n:
+		var w := PackedFloat32Array(); w.resize(n)
+		for i in n:
+			w[i] = o[i] + 2.0 * low[i]
+		var best_a := a0
+		var best_sc := -1.0
+		var ph := 0.0
+		while ph < period:
+			var sc := _comb(w, ph, period)
+			if sc > best_sc:
+				best_sc = sc
+				best_a = ph
+			ph += 0.5
+		a0 = best_a
+		var on := _comb(low, a0, period)
+		var off := _comb(low, a0 + period * 0.5, period)
+		if off > on * 0.8 and bpm_hint <= 0.0 and fps * 60.0 / period * 2.0 <= 200.0:
+			# kicks land just as hard halfway between our beats: we found half the tempo
+			period *= 0.5
+	# 3) final grid on that line, gently nudged toward nearby hits so slow drift in live
+	#    recordings is still followed
+	var beats := PackedFloat32Array()
+	var drift := 0.0
+	var kk := 0
+	while true:
+		var tl := a0 + kk * period + drift
+		if tl >= n:
+			break
+		var bj := _strongest(o, int(tl - period * 0.06), int(tl + period * 0.06), strong)
+		if bj >= 0:
+			drift += (float(bj) - tl) * 0.15
+		beats.append((a0 + kk * period + drift) / fps)
+		kk += 1
 	return {"bpm": fps * 60.0 / period, "beats": beats}

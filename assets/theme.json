@@ -1,7 +1,5 @@
 {
   "_comment": "Look & text. Colours are hex (#rrggbb or #rrggbbaa). Any key you delete falls back to the built-in default. Sprites/sounds/fonts live in assets/sprites, assets/sfx, assets/fonts - see assets/ASSETS.md.",
-  "title": "HELLBEAT NEBULA",
-  "subtitle": "dodge the music  ·  catch power-ups on the beat",
   "colors": {
     "background": "#000000",
     "stars": "#dde6ff",
@@ -34,7 +32,9 @@
     "combo": "#7dffd6",
     "offbeat": "#ff5577",
     "beat_ring": "#7dffd6",
-    "phrase": "#ffd24a"
+    "phrase": "#ffd24a",
+    "lane_glow": "#8a6bff",
+    "lane_glow_bar": "#ff6bd6"
   },
   "sizes": {
     "_comment": "Bullet sizes are the hitbox-core radius in pixels; sprites are scaled to match.",
@@ -128,12 +128,14 @@
     "wobble": 1.0,
     "laser_flow_speed": 1.0,
     "laser_sparks": 1.0,
-    "laser_glow": 1.0
+    "laser_glow": 1.0,
+    "lane_glow_strength": 1.0
   },
   "player_laser_colors": {
     "core_color": "#f4fffd",
     "inner_color": "#46ffd2",
     "outer_color": "#2a7bff",
     "warn_color": "#46ffd2"
-  }
+  },
+  "_ui_comment": "Menu and pause/results look: assets/ui_theme.tres (Godot Theme editor). Menu texts and layout: scenes/menu.tscn."
 }

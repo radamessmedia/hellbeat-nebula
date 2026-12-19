@@ -39,6 +39,10 @@ var hard_extras := false
 var spb := 0.5               # seconds per beat
 var beat := 0.0              # song position in beats (set by the game)
 var now := 0.0               # song time in seconds
+var level := 1.0             # loudness level of the current shot's bar (0..1), set per event
+var _speed_quiet := 0.85
+var _speed_loud := 1.12
+var _extra_above := 0.72
 
 var bass_lo := 28
 var bass_hi := 52
@@ -128,6 +132,10 @@ func setup(level: int, bpm: float) -> void:
 	damage_mult = float(d.damage)
 	warn_beats = float(d.laser_warning_beats)
 	hard_extras = bool(d.extra_shots)
+	var dyn: Dictionary = Assets.gameplay.get("dynamics", {})
+	_speed_quiet = float(dyn.get("speed_quiet", 0.85))
+	_speed_loud = float(dyn.get("speed_loud", 1.12))
+	_extra_above = float(dyn.get("extra_shots_above", 0.72))
 	spb = 60.0 / maxf(bpm, 30.0)
 	laser_warn = clampf(warn_beats * spb, 0.3, 1.3)
 	_dmg = Assets.gameplay.damage
@@ -145,6 +153,7 @@ func clear_all() -> void:
 
 # ---------------------------------------------------------------- firing
 func fire(ev: Dictionary, beat_index: int, section := -1) -> void:
+	level = float(ev.get("level", 1.0))
 	match int(ev.type):
 		0:
 			_fire_drum(ev, beat_index)
@@ -159,7 +168,7 @@ func spawn(p: Vector2, angle_deg: float, speed: float, kind_name: String, dmg: f
 
 func _spawn(p: Vector2, angle_deg: float, speed: float, kind: int, dmg: float) -> void:
 	b_pos.append(p)
-	b_vel.append(Vector2.RIGHT.rotated(deg_to_rad(angle_deg)) * speed * speed_mult)
+	b_vel.append(Vector2.RIGHT.rotated(deg_to_rad(angle_deg)) * speed * speed_mult * lerpf(_speed_quiet, _speed_loud, level))
 	b_rad.append(_radius[kind])
 	b_kind.append(kind)
 	b_dmg.append(dmg * damage_mult)
@@ -178,7 +187,7 @@ func _fire_drum(ev: Dictionary, beat_index: int) -> void:
 			var a := _aim(mouth, player.position)
 			var dm: float = _dmg.kick
 			_spawn(mouth, a, 390.0, K_KICK, dm)
-			if hard_extras:
+			if hard_extras and level >= _extra_above:
 				_spawn(mouth, a - 14.0, 390.0, K_KICK, dm)
 				_spawn(mouth, a + 14.0, 390.0, K_KICK, dm)
 			boss.flash("mouth")
@@ -191,7 +200,7 @@ func _fire_drum(ev: Dictionary, beat_index: int) -> void:
 			boss.flash("claw_l"); boss.flash("claw_r")
 		"tom":
 			var center := 90.0 + (clampf((ev.pitch - 41) / 9.0, 0.0, 1.0) - 0.5) * 80.0
-			var offs := [-13.0, 0.0, 13.0] if hard_extras else ([0.0] if melody_gap > 0.15 else [-7.0, 7.0])
+			var offs := [-13.0, 0.0, 13.0] if hard_extras and level >= _extra_above else ([0.0] if melody_gap > 0.15 else [-7.0, 7.0])
 			for k in offs:
 				_spawn(mouth, center + k, 320.0, K_TOM, _dmg.tom)
 			boss.flash("mouth", 0.7)
@@ -220,7 +229,7 @@ func _fire_melody(ev: Dictionary, beat_index: int, section := -1) -> void:
 				var a := 16.0 + pc * 54.0
 				_spawn(mouth, 90.0 - a, spd, K_LEAD, _dmg.bullet)
 				_spawn(mouth, 90.0 + a, spd, K_LEAD, _dmg.bullet)
-				if hard_extras:
+				if hard_extras and level >= _extra_above:
 					_spawn(mouth, 90.0, spd * 1.1, K_LEAD, _dmg.bullet)
 				boss.flash("mouth", 0.4)
 			1:  # Spiral: angle advances 45 deg per beat -> rotation speed follows the tempo
