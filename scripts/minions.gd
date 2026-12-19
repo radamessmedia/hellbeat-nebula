@@ -23,6 +23,9 @@ var fire_every := 2.0
 var hp := 3
 var speed := 70.0
 var drop_chance := 0.65
+var progress := 0.0          # 0..1 through the song (set by the game)
+var upgrades := 0            # weapon upgrade levels collected (set by the game)
+var _cfg: Dictionary
 var _id := 0
 var _bag: Array = []
 var _t := 0.0
@@ -36,14 +39,30 @@ func setup(level: int) -> void:
 	hp = int(cfg.hp[key])
 	speed = float(cfg.speed)
 	drop_chance = float(cfg.drop_chance)
+	_cfg = cfg
 	_rng.seed = 777
 
 
 ## mode: "drift" (sways down), "dive" (heads for where the ship was), "swoop" (fans out in a V)
+## HP and speed multipliers right now: start at 2/3 HP, then grow with how far into the song
+## we are AND how many weapon upgrades the player has, so upgrading never makes them trivial.
+func hp_mult() -> float:
+	var m := float(_cfg.get("start_hp_mult", 0.667))
+	m *= 1.0 + float(_cfg.get("hp_growth_by_song_end", 0.8)) * progress + float(_cfg.get("hp_growth_per_upgrade", 0.12)) * upgrades
+	return minf(m, float(_cfg.get("max_hp_mult", 3.0)))
+
+
+func speed_mult() -> float:
+	var m := 1.0 + float(_cfg.get("speed_growth_by_song_end", 0.35)) * progress + float(_cfg.get("speed_growth_per_upgrade", 0.04)) * upgrades
+	return minf(m, float(_cfg.get("max_speed_mult", 1.8)))
+
+
 func spawn(from: Vector2, mode: String, dir := Vector2.DOWN) -> void:
 	_id += 1
-	minions.append({"id": _id, "pos": from, "base_x": from.x, "vel": dir * speed * 1.6, "mode": mode,
-		"hp": float(hp), "max_hp": float(hp), "phase": _rng.randf() * TAU, "flash": 0.0,
+	var mhp := maxf(1.0, roundf(hp * hp_mult() * 2.0) / 2.0)   # half-HP steps
+	var spd := speed * speed_mult()
+	minions.append({"id": _id, "pos": from, "base_x": from.x, "vel": dir * spd * 1.6, "mode": mode, "speed": spd,
+		"hp": mhp, "max_hp": mhp, "phase": _rng.randf() * TAU, "flash": 0.0,
 		"next_fire": ceilf(beat) + 1.0, "born": now, "target": player.position})
 
 
@@ -102,17 +121,17 @@ func update(delta: float) -> void:
 		match String(m.mode):
 			"drift":
 				# ease out of the claw, then sway on a 4-beat cycle while sinking
-				m.vel = m.vel.lerp(Vector2(0, speed), clampf(delta * 1.5, 0.0, 1.0))
+				m.vel = m.vel.lerp(Vector2(0, m.speed), clampf(delta * 1.5, 0.0, 1.0))
 				m.base_x += m.vel.x * delta
 				m.pos.y += m.vel.y * delta
 				m.pos.x = m.base_x + sin(beat * PI * 0.5 + m.phase) * 55.0 * clampf(age, 0.0, 1.0)
 			"dive":
 				var to: Vector2 = (m.target - m.pos)
 				if m.pos.y < m.target.y - 40.0:
-					m.vel = m.vel.lerp(to.normalized() * speed * 2.6, clampf(delta * 2.0, 0.0, 1.0))
+					m.vel = m.vel.lerp(to.normalized() * m.speed * 2.6, clampf(delta * 2.0, 0.0, 1.0))
 				m.pos += m.vel * delta
 			_:
-				m.vel = m.vel.lerp(Vector2(m.vel.x * 0.98, speed * 1.4), clampf(delta * 0.8, 0.0, 1.0))
+				m.vel = m.vel.lerp(Vector2(m.vel.x * 0.98, m.speed * 1.4), clampf(delta * 0.8, 0.0, 1.0))
 				m.pos += m.vel * delta
 		m.pos.x = clampf(m.pos.x, 14.0, 846.0)
 		# fire on the beat

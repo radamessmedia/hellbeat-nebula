@@ -25,6 +25,7 @@ const PARTS := {
 	"bullet_lead2": [Vector2(32, 32), Vector2(16, 16), "Lead bullet in spiral sections."],
 	"bullet_harmony": [Vector2(32, 32), Vector2(16, 16), "Bullet for other melodic parts."],
 	"bullet_player": [Vector2(32, 32), Vector2(16, 16), "Your shots (sprite style only; energy style uses the shader)."],
+	"bullet_power": [Vector2(32, 32), Vector2(16, 16), "Your power shots (16+ on-beat streak; sprite style only)."],
 	"minion": [Vector2(64, 64), Vector2(32, 28), "Little alien minion. Anchor = its centre / hitbox."],
 	"pickup_rate": [Vector2(36, 36), Vector2(18, 18), "Weapon drop: fire on finer notes (1/4 -> 1/8 -> 1/16 -> 1/32)."],
 	"pickup_power": [Vector2(36, 36), Vector2(18, 18), "Weapon drop: stronger shots."],
@@ -53,6 +54,7 @@ const BULLET_COLORS := {
 	"bullet_lead": Color(0.35, 0.95, 1.0), "bullet_lead2": Color(1.0, 0.4, 0.95),
 	"bullet_harmony": Color(0.75, 0.6, 1.0),
 	"bullet_player": Color(0.5, 1.0, 0.85),
+	"bullet_power": Color(1.0, 0.85, 0.3),
 }
 const PICKUP_COLORS := {
 	"pickup_rate": Color(0.5, 1.0, 0.85), "pickup_power": Color(1.0, 0.45, 0.3),

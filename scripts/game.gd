@@ -100,6 +100,7 @@ func _ready() -> void:
 	weapon.boss_hit.connect(_on_boss_hit)
 	weapon.boss_burn.connect(func(a, p): _damage_boss(a, false, p, true))
 	weapon.purged.connect(_on_purged)
+	weapon.power_tier_up.connect(func(tier): _toast("POWER SHOT  %d" % tier, player.position + Vector2(0, -56), Assets.color("phrase")))
 	weapon.minion_killed.connect(func(_p): pass)
 	panel.phrase_completed.connect(_on_phrase_completed)
 	panel.phrase_note_hit.connect(func(_perfect): score += float(Assets.gp("overdrive", "phrase_note_score", 150)))
@@ -222,9 +223,15 @@ func _plan_timed() -> void:
 				for k in bpb:
 					timed.append({"t": _t_of_beat(land + k), "kind": "nova_small", "step": k})
 			"rain":
-				var steps := bpb * mini(sub, 2)
+				var rc: Dictionary = Assets.gameplay.specials.get("rain", {})
+				var key2: String = ["easy", "normal", "hard"][_level]
+				var rpb := int(rc.get("rows_per_beat", {}).get(key2, 2))
+				var steps := bpb * rpb
 				for k in steps:
-					timed.append({"t": _t_of_beat(land + float(k) / mini(sub, 2)), "kind": "rain", "step": k, "steps": steps / 2})
+					timed.append({"t": _t_of_beat(land + float(k) / rpb), "kind": "rain", "step": k, "dt": spb / rpb,
+						"gap": float(rc.get("gap_px", {}).get(key2, 185)), "speed": float(rc.get("gap_speed_px", {}).get(key2, 140)),
+						"zig": int(rc.get("zigzag_every_rows", {}).get(key2, 4)), "spacing": float(rc.get("orb_spacing_px", 58)),
+						"fall": float(rc.get("fall_speed", 230))})
 			"spiral":
 				var steps2 := bpb * maxi(2, sub)
 				for k in steps2:
@@ -294,6 +301,8 @@ func _process(delta: float) -> void:
 	for n in [boss, starfield, player, bullets, panel, minions, weapon]:
 		n.beat = beat
 	minions.now = t
+	minions.progress = clampf(t / maxf(1.0, float(chart.length)), 0.0, 1.0)
+	minions.upgrades = weapon.upgrade_count()
 	weapon.now = t
 	while _beat_i < chart.beats.size() and chart.beats[_beat_i] <= t:
 		_beat_i += 1
@@ -386,7 +395,7 @@ func _run_timed(e: Dictionary) -> void:
 		"nova_small":
 			bullets.special_nova(e.step, false, counts[_level] / 2)
 		"rain":
-			bullets.special_rain(e.step, e.steps)
+			bullets.special_rain(e.step, e.dt, e.gap, e.speed, e.zig, e.spacing, e.fall)
 		"spiral":
 			bullets.special_spiral(e.step, [3, 4, 5][_level])
 		"cross":
@@ -494,6 +503,9 @@ func _on_player_hit(amount: float, kind: String) -> void:
 	var dmg: float = amount * (1.0 - resist)
 	hp -= dmg
 	damage_taken += dmg
+	if kind == "rain":
+		rain_orb_damage += dmg
+		kind = "bullet"
 	if kind == "bullet":
 		player.invuln = float(Assets.gp("player", "invulnerable_after_hit", 0.7))
 		_shake = 1.0
@@ -645,7 +657,7 @@ func _push_stats() -> void:
 			"-%d%%" % int(round(stacks[2] * float(_pw.shield_per_stack) * 100.0)),
 			"+%.1f/s" % (stacks[3] * float(_pw.regen_per_stack))],
 		"weapon": weapon.levels, "rate_name": weapon.RATE_NAMES[clampi(weapon.levels.rate, 0, 3)],
-		"combo": weapon.combo, "kills": kills,
+		"combo": weapon.combo, "kills": kills, "power_tier": weapon.power_tier(),
 		"title": Global.selected_song.get("title", ""),
 		"difficulty": Global.DIFFICULTY_NAMES[_level],
 		"progress": now / length,
@@ -700,6 +712,9 @@ func _show_error(msg: String) -> void:
 ## godot --path . -- autotest <song_idx> <source> <seconds> [shot.png] [difficulty] [pause]
 ## The bot weaves, hits every power-up note, fires on every grid point and grabs drops.
 var _shot_done := false
+var _rain_dmg_watch := false
+var _rain_dmg_start := 0.0
+var rain_orb_damage := 0.0
 var _bot_last_slot := -1
 func _autotest_step() -> void:
 	if state == "loading":
@@ -708,6 +723,21 @@ func _autotest_step() -> void:
 		var tx := 430.0 + sin(now * 0.9) * 300.0
 		if not minions.pickups.is_empty():
 			tx = minions.pickups[0].pos.x
+		if "power" in Global.autotest:
+			weapon.combo = maxi(weapon.combo, 48)   # preview tier-3 power shots
+		# "rainbot": steer through Meteor Rain like a player would (gap of the row now at ship height)
+		if "rainbot" in Global.autotest and not bullets.rain_log.is_empty():
+			for r in bullets.rain_log:
+				var arrive: float = r[0] + (player.position.y + 12.0) / r[2]
+				if absf(arrive - now) < 0.25:
+					tx = r[1]
+			if _special_active(now).get("type", "") == "rain" or _special_warning(now).get("type", "") == "rain":
+				_rain_dmg_watch = true
+		if _rain_dmg_watch and _special_active(now - 3.0).get("type", "") != "rain" and _special_active(now).get("type", "") != "rain" and now > 3.0 and not bullets.rain_log.is_empty() and now - bullets.rain_log[-1][0] > 3.5:
+			_rain_dmg_watch = false
+			print("RAIN damage during meteor rain: %.1f total, %.1f from rain orbs  (rows %d)" % [damage_taken - _rain_dmg_start, rain_orb_damage, bullets.rain_log.size()])
+		if not _rain_dmg_watch:
+			_rain_dmg_start = damage_taken
 		player.position.x = move_toward(player.position.x, tx, 400.0 * get_process_delta_time())
 	if "mash" in Global.autotest:
 		if fmod(now, 0.5) < get_process_delta_time():

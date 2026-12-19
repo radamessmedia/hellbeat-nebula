@@ -12,6 +12,7 @@ signal boss_hit(amount: float, crit: bool, pos: Vector2)
 signal minion_killed(pos: Vector2)
 signal boss_burn(amount: float, pos: Vector2)      # overdrive laser damage (per frame)
 signal purged(count: int)                          # overdrive purge cleared this many bullets
+signal power_tier_up(tier: int)                    # every 16 on-beat shots in a row
 
 var player: Node2D
 var minions: Node2D
@@ -95,11 +96,22 @@ func divisions() -> int:
 	return [1, 2, 4, 8][clampi(levels.rate, 0, 3)]
 
 
+## Total weapon upgrade levels collected (minions scale with this).
+func upgrade_count() -> int:
+	var n := 0
+	for k in levels:
+		n += int(levels[k])
+	return n - int(_cfg.get("start_rate_level", 0))
+
+
+## Power-shot tier: +1 for every `power_shot_every` on-beat shots in a row (max 4).
+func power_tier() -> int:
+	return mini(combo / maxi(1, int(_cfg.get("power_shot_every", 16))), int(_cfg.get("power_shot_max_tier", 4)))
+
+
 func damage() -> float:
 	var d: float = float(_cfg.base_damage) * (1.0 + float(_cfg.power_per_level) * levels.power)
-	if combo >= int(_cfg.combo_bonus_at):
-		d *= float(_cfg.combo_bonus)
-	return d
+	return d * (1.0 + float(_cfg.get("power_shot_damage_per_tier", 0.5)) * power_tier())
 
 
 ## Called on every Space press. Fires only if close enough to a grid point.
@@ -113,8 +125,12 @@ func try_fire() -> bool:
 	var win := minf(window, 0.45 * spb / div)
 	if absf(now - tg) <= win and slot != _last_slot:
 		_last_slot = slot
+		var before := power_tier()
 		combo += 1
 		best_combo = maxi(best_combo, combo)
+		if power_tier() > before:
+			power_tier_up.emit(power_tier())
+			Assets.play("power_shot_up")
 		on_beat_shots += 1
 		_shoot()
 		_ring_flash = 1.0
@@ -134,11 +150,13 @@ func _shoot() -> void:
 	var spread := float(_cfg.split_spread_deg)
 	var spd: float = float(_cfg.shot_speed) * (1.0 + float(_cfg.speed_per_level) * levels.speed)
 	var dmg := damage()
-	var big: float = 1.0 + 0.12 * levels.power + (0.25 if combo >= int(_cfg.combo_bonus_at) else 0.0)
+	var tier := power_tier()
+	var big: float = (1.0 + 0.12 * levels.power) * (1.0 + float(_cfg.get("power_shot_size_per_tier", 0.35)) * tier)
+	var pierce_all: bool = tier >= int(_cfg.get("power_shot_pierce_tier", 3))
 	for k in n:
 		var a: float = -90.0 + (k - (n - 1) * 0.5) * spread
 		shots.append({"pos": player.position + Vector2(0, -16), "vel": Vector2.RIGHT.rotated(deg_to_rad(a)) * spd,
-			"dmg": dmg, "scale": big, "seed": randf(), "pierce": levels.pierce > 0, "hit": {}})
+			"dmg": dmg, "scale": big, "seed": randf(), "pierce": levels.pierce > 0 or pierce_all, "hit": {}, "power": tier})
 
 
 ## Schedules an overdrive special to start on the next beat.
@@ -235,7 +253,7 @@ func update(delta: float) -> void:
 		sh.pos += sh.vel * delta
 		var gone: bool = sh.pos.y < -30.0 or sh.pos.x < -30.0 or sh.pos.x > 890.0
 		if not gone:
-			var mi: int = minions.hit_test(sh.pos, 5.0)
+			var mi: int = minions.hit_test(sh.pos, 5.0 * float(sh.scale))
 			if mi >= 0 and not sh.hit.has(minions.minions[mi].id):
 				var mid: int = minions.minions[mi].id
 				var p: Vector2 = minions.minions[mi].pos
@@ -277,7 +295,13 @@ func _draw() -> void:
 	if _offbeat_flash > 0.0:
 		draw_arc(pp, 22.0, 0, TAU, 32, Color(Assets.color("offbeat"), _offbeat_flash), 3.0)
 	if combo >= 2:
-		var hot := combo >= int(_cfg.combo_bonus_at)
-		var w := 240.0 if hot else 80.0
-		draw_string(Assets.ui_font, pp + Vector2(-w * 0.5, 40), "×%d%s" % [combo, "  IN THE POCKET" if hot else ""],
-			HORIZONTAL_ALIGNMENT_CENTER, w, 13, Color(Assets.color("combo"), 0.9))
+		var tier := power_tier()
+		var every := maxi(1, int(_cfg.get("power_shot_every", 16)))
+		var col: Color = Assets.color("phrase") if tier > 0 else Assets.color("combo")
+		var txt := "×%d" % combo + (("   POWER %d" % tier) if tier > 0 else "")
+		draw_string(Assets.ui_font, pp + Vector2(-120, 40), txt, HORIZONTAL_ALIGNMENT_CENTER, 240, 13, Color(col, 0.9))
+		# progress to the next power tier
+		if tier < int(_cfg.get("power_shot_max_tier", 4)):
+			var k := float(combo % every) / every
+			draw_rect(Rect2(pp + Vector2(-24, 46), Vector2(48, 3)), Color(col, 0.25))
+			draw_rect(Rect2(pp + Vector2(-24, 46), Vector2(48 * k, 3)), Color(col, 0.9))

@@ -10,7 +10,7 @@ extends Node2D
 const ProceduralArt = preload("res://scripts/procedural_art.gd")
 const CELL := Vector2(170, 150)
 const COLS := 6
-const KINDS := ["bullet_kick", "bullet_snare", "bullet_tom", "bullet_crash", "bullet_lead", "bullet_lead2", "bullet_harmony", "bullet_player"]
+const KINDS := ["bullet_kick", "bullet_snare", "bullet_tom", "bullet_crash", "bullet_lead", "bullet_lead2", "bullet_harmony", "bullet_player", "bullet_power"]
 
 var _font: Font
 var _theme := {}
@@ -126,7 +126,7 @@ func _draw() -> void:
 	draw_string(_font, Vector2(0, y), "ENERGY SHADERS  (assets/shaders, colours: theme.json energy_colors / laser_colors, knobs: energy_fx)", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, ink)
 	_fx_y = y + 70.0
 	for k in KINDS.size():
-		draw_string(_font, Vector2(20 + k * 120, _fx_y + 70), KINDS[k].replace("bullet_", ""), HORIZONTAL_ALIGNMENT_CENTER, 80, 12, dim)
+		draw_string(_font, Vector2(15 + k * 110, _fx_y + 70), KINDS[k].replace("bullet_", ""), HORIZONTAL_ALIGNMENT_CENTER, 80, 12, dim)
 	y = _fx_y + 220.0
 	draw_string(_font, Vector2(0, y), "THEME COLOURS  (assets/theme.json -> colors)", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, ink)
 	var colors: Dictionary = _theme.get("colors", {})
@@ -160,9 +160,9 @@ func _draw_bullets() -> void:
 	for k in KINDS.size():
 		var r := 16.0
 		var sz := r * 8.0
-		var c := Vector2(60 + k * 120, _fx_y)
+		var c := Vector2(55 + k * 110, _fx_y)
 		_fx_layer.draw_texture_rect(_white, Rect2(c - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), false,
-			Color((k + 0.5) / 8.0, 0.13 * k, r / 32.0, 1.0))
+			Color((k + 0.5) / 16.0, 0.13 * k, r / 32.0, 1.0))
 
 
 func _draw_lasers() -> void:

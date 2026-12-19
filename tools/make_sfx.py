@@ -93,3 +93,7 @@ save('phrase_complete', seq([72, 76, 79, 84, 88, 91], 0.045, 0.25, 10), 0.75)
 od = 0.7
 save('overdrive', env(sq(np.linspace(220, 880, int(od * SR)), od, 0.25) * 0.6 + noise(od, 6) * 0.25, a=0.05, decay=3), 0.6)
 print('overdrive sfx ok')
+
+# --- power shot tier up
+save('power_shot_up', np.concatenate([seq([79, 86], 0.04, 0.125, 18), env(sq(1568, 0.18, 0.125) + sq(2093, 0.18, 0.25) * 0.5, decay=10)]), 0.55)
+print('power shot sfx ok')

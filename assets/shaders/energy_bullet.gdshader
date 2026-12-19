@@ -29,7 +29,7 @@ float hash(float n) {
 }
 
 void fragment() {
-	int kind = int(floor(data.r * 8.0));
+	int kind = int(floor(data.r * 16.0));
 	float seed = data.g;
 	float radius_px = max(data.b * 32.0, 1.0);
 	vec3 c_in = texelFetch(palette, ivec2(kind, 0), 0).rgb;

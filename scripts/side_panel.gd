@@ -336,7 +336,9 @@ func _draw_stats() -> void:
 	y += 72
 	draw_string(_font, Vector2(px, y), "SCORE  %d" % int(stats.get("score", 0)), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, txt)
 	var combo: int = stats.get("combo", 0)
-	draw_string(_font, Vector2(px, y), "COMBO ×%d" % combo, HORIZONTAL_ALIGNMENT_RIGHT, bw, 14, Assets.color("combo") if combo >= 2 else txt)
+	var tier: int = stats.get("power_tier", 0)
+	var ctxt := "COMBO ×%d" % combo + (("  ·  POWER %d" % tier) if tier > 0 else "")
+	draw_string(_font, Vector2(px, y), ctxt, HORIZONTAL_ALIGNMENT_RIGHT, bw, 14, Assets.color("phrase") if tier > 0 else (Assets.color("combo") if combo >= 2 else txt))
 	y += 22
 	draw_string(_font, Vector2(px, y), "GRAZE %d   ·   MINIONS %d" % [int(stats.get("graze", 0)), int(stats.get("kills", 0))], HORIZONTAL_ALIGNMENT_LEFT, bw, 12, dim)
 	y += 20

@@ -50,7 +50,8 @@
     "ship_scale": 1.0,
     "star_count": 260,
     "bullet_player": 6.5,
-    "minion_scale": 1.0
+    "minion_scale": 1.0,
+    "bullet_power": 7.0
   },
   "sfx_volume_db": -4.0,
   "music_volume_db": 0.0,
@@ -109,6 +110,11 @@
       "#f0fffb",
       "#7dffd6",
       "#18b4ff"
+    ],
+    "bullet_power": [
+      "#fffdf0",
+      "#ffd84a",
+      "#ff7a1a"
     ]
   },
   "laser_colors": {

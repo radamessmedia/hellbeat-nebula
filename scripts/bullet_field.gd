@@ -23,8 +23,8 @@ signal grazed
 
 const ProceduralArt = preload("res://scripts/procedural_art.gd")
 const FIELD := Rect2(0, 0, 860, 720)
-const KINDS := ["bullet_kick", "bullet_snare", "bullet_tom", "bullet_crash", "bullet_lead", "bullet_lead2", "bullet_harmony", "bullet_player"]
-enum { K_KICK, K_SNARE, K_TOM, K_CRASH, K_LEAD, K_LEAD2, K_HARM, K_PLAYER }
+const KINDS := ["bullet_kick", "bullet_snare", "bullet_tom", "bullet_crash", "bullet_lead", "bullet_lead2", "bullet_harmony", "bullet_player", "bullet_power"]
+enum { K_KICK, K_SNARE, K_TOM, K_CRASH, K_LEAD, K_LEAD2, K_HARM, K_PLAYER, K_POWER }
 
 var boss: Node2D
 var player: Node2D
@@ -53,6 +53,7 @@ var b_rad := PackedFloat32Array()
 var b_kind := PackedByteArray()
 var b_dmg := PackedFloat32Array()
 var b_graze := PackedByteArray()
+var b_tag := PackedByteArray()      # 1 = Meteor Rain orb
 var b_seed := PackedFloat32Array()
 var lasers: Array = []        # {a0, a1, warn, start, end, width, dmg}
 var p_pos := PackedVector2Array()
@@ -143,11 +144,11 @@ func setup(level: int, bpm: float) -> void:
 	for k in KINDS:
 		_radius.append(Assets.size(k))
 	_fallback_col = [Color(1.0, 0.45, 0.1), Color(1.0, 0.2, 0.25), Color(1.0, 0.6, 0.15), Color(1.0, 0.85, 0.2),
-		Color(0.35, 0.95, 1.0), Color(1.0, 0.4, 0.95), Color(0.75, 0.6, 1.0), Color(0.5, 1.0, 0.85)]
+		Color(0.35, 0.95, 1.0), Color(1.0, 0.4, 0.95), Color(0.75, 0.6, 1.0), Color(0.5, 1.0, 0.85), Color(1.0, 0.85, 0.3)]
 
 
 func clear_all() -> void:
-	b_pos.clear(); b_vel.clear(); b_rad.clear(); b_kind.clear(); b_dmg.clear(); b_graze.clear(); b_seed.clear()
+	b_pos.clear(); b_vel.clear(); b_rad.clear(); b_kind.clear(); b_dmg.clear(); b_graze.clear(); b_seed.clear(); b_tag.clear()
 	lasers.clear()
 
 
@@ -174,6 +175,7 @@ func _spawn(p: Vector2, angle_deg: float, speed: float, kind: int, dmg: float) -
 	b_dmg.append(dmg * damage_mult)
 	b_graze.append(0)
 	b_seed.append(randf())
+	b_tag.append(0)
 
 
 func _aim(from: Vector2, to: Vector2) -> float:
@@ -289,7 +291,7 @@ func update(delta: float) -> void:
 			var r := b_rad[i]
 			if d < r * 0.72 + hit_r:
 				if player.invuln <= 0.0:
-					player_hit.emit(b_dmg[i], "bullet")
+					player_hit.emit(b_dmg[i], "rain" if b_tag[i] == 1 else "bullet")
 					_burst(p, Assets.color("spark_hit"), 10)
 					_remove_bullet(i)
 					continue
@@ -341,9 +343,9 @@ func update(delta: float) -> void:
 func _remove_bullet(i: int) -> void:
 	var last := b_pos.size() - 1
 	b_pos[i] = b_pos[last]; b_vel[i] = b_vel[last]; b_rad[i] = b_rad[last]
-	b_kind[i] = b_kind[last]; b_dmg[i] = b_dmg[last]; b_graze[i] = b_graze[last]; b_seed[i] = b_seed[last]
+	b_kind[i] = b_kind[last]; b_dmg[i] = b_dmg[last]; b_graze[i] = b_graze[last]; b_seed[i] = b_seed[last]; b_tag[i] = b_tag[last]
 	b_pos.resize(last); b_vel.resize(last); b_rad.resize(last)
-	b_kind.resize(last); b_dmg.resize(last); b_graze.resize(last); b_seed.resize(last)
+	b_kind.resize(last); b_dmg.resize(last); b_graze.resize(last); b_seed.resize(last); b_tag.resize(last)
 
 
 func _burst(p: Vector2, c: Color, n: int) -> void:
@@ -404,14 +406,15 @@ func _draw() -> void:
 				draw_circle(b_pos[i], r, c)
 				draw_circle(b_pos[i], r * 0.5, Color(1, 1, 1, 0.9))
 	if weapon and not energy_bullets:
-		var pt := Assets.tex("bullet_player")
 		for sh in weapon.shots:
-			var r: float = _radius[K_PLAYER] * sh.scale
+			var kind := K_POWER if int(sh.get("power", 0)) > 0 else K_PLAYER
+			var pt := Assets.tex(KINDS[kind])
+			var r: float = _radius[kind] * sh.scale
 			if pt:
 				draw_texture_rect(pt, Rect2(sh.pos - Vector2(r, r) * 1.75, Vector2(r, r) * 3.5), false)
 			else:
-				draw_circle(sh.pos, r * 1.6, Color(_fallback_col[K_PLAYER], 0.25))
-				draw_circle(sh.pos, r, _fallback_col[K_PLAYER])
+				draw_circle(sh.pos, r * 1.6, Color(_fallback_col[kind], 0.25))
+				draw_circle(sh.pos, r, _fallback_col[kind])
 	var spark := Assets.tex("spark")
 	for i in p_pos.size():
 		var c := Color(p_col[i], clampf(p_life[i] * 3.0, 0.0, 1.0))
@@ -447,17 +450,16 @@ func _draw_energy_bullets() -> void:
 	if _radius.size() < KINDS.size():
 		return   # not set up yet (still loading)
 	if weapon:
-		var pr: float = _radius[K_PLAYER]
-		var psz := pr * ENERGY_QUAD
-		var pcode := (float(K_PLAYER) + 0.5) / 8.0
 		for sh in weapon.shots:
-			var r: float = pr * sh.scale
-			_bullet_layer.draw_texture_rect(_white, Rect2(sh.pos - Vector2(psz, psz) * 0.5 * sh.scale, Vector2(psz, psz) * sh.scale), false,
-				Color(pcode, sh.seed, r / 32.0, 1.0))
+			var kind := K_POWER if int(sh.get("power", 0)) > 0 else K_PLAYER
+			var r: float = _radius[kind] * sh.scale
+			var sz := r * ENERGY_QUAD
+			_bullet_layer.draw_texture_rect(_white, Rect2(sh.pos - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), false,
+				Color((float(kind) + 0.5) / 16.0, sh.seed, r / 32.0, 1.0))
 	for i in b_pos.size():
 		var r := b_rad[i]
 		var sz := r * ENERGY_QUAD
-		var code := (float(b_kind[i]) + 0.5) / 8.0
+		var code := (float(b_kind[i]) + 0.5) / 16.0
 		_bullet_layer.draw_texture_rect(_white, Rect2(b_pos[i] - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), false,
 			Color(code, b_seed[i], r / 32.0, 1.0))
 
@@ -481,17 +483,38 @@ func special_nova(step: int, last: bool, count: int) -> void:
 	boss.flash("mouth")
 
 
-## METEOR RAIN: a row of orbs falls from the top with a safe gap that zig-zags.
-func special_rain(step: int, steps: int) -> void:
-	var cols := 12
-	var span := FIELD.size.x / cols
-	var tri := absf(float((step % (steps * 2)) - steps)) / maxf(1.0, steps)   # 0..1..0 ping-pong
-	var gap := clampi(int(round(lerpf(1.0, cols - 3.0, tri))), 1, cols - 3)
+## METEOR RAIN: rows of orbs fall from the top, each with one safe gap. Consecutive rows
+## form a winding corridor: the gap starts above the ship and drifts at `speed_px` per second
+## (well under the ship's speed), turning around every few rows and at the walls.
+## Falling at the same speed, the corridor keeps its shape all the way down to the ship.
+var rain_log: Array = []      # [time, gap x, fall speed] per row (used by the test bot)
+var _rain_x := 430.0
+var _rain_dir := 1.0
+
+func special_rain(step: int, dt: float, gap_px: float, speed_px: float, zig_every: int, spacing: float, fall: float) -> void:
+	var half := gap_px * 0.5
+	var lo := half + 16.0
+	var hi := FIELD.size.x - half - 16.0
+	if step == 0:
+		_rain_x = clampf(player.position.x, lo, hi)
+		_rain_dir = 1.0 if _rain_x < FIELD.size.x * 0.5 else -1.0   # head toward the open side
+	else:
+		if zig_every > 0 and step % zig_every == 0:
+			_rain_dir = -_rain_dir
+		_rain_x += _rain_dir * speed_px * dt
+		if _rain_x < lo or _rain_x > hi:
+			_rain_x = clampf(_rain_x, lo, hi)
+			_rain_dir = -_rain_dir
+	rain_log.append([now, _rain_x, fall])
 	var dm: float = _dmg.get("special_orb", 10.0)
-	for c in cols:
-		if c >= gap and c <= gap + 1:
-			continue
-		_spawn(Vector2(span * (c + 0.5), -12.0), 90.0, 240.0, K_KICK, dm)
+	var off := fmod(step * spacing * 0.5, spacing)          # rows alternate offsets, so no straight lanes
+	var x := off + spacing * 0.5
+	while x < FIELD.size.x:
+		if absf(x - _rain_x) > half:
+			_spawn(Vector2(x, -12.0), 90.0, 0.0, K_KICK, dm)
+			b_vel[b_vel.size() - 1] = Vector2(0, fall)
+			b_tag[b_tag.size() - 1] = 1
+		x += spacing
 
 
 ## SPIRAL STORM: n arms from the mouth, rotating a fixed angle per grid step.

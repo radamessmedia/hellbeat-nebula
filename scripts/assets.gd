@@ -47,7 +47,7 @@ const DEFAULT_THEME := {
 	},
 	"sizes": {
 		"bullet_kick": 14.0, "bullet_snare": 12.0, "bullet_tom": 11.0, "bullet_crash": 13.0,
-		"bullet_lead": 6.5, "bullet_lead2": 6.5, "bullet_harmony": 5.0, "bullet_player": 6.5, "minion_scale": 1.0,
+		"bullet_lead": 6.5, "bullet_lead2": 6.5, "bullet_harmony": 5.0, "bullet_player": 6.5, "bullet_power": 7.0, "minion_scale": 1.0,
 		"laser_width": 20.0, "boss_scale": 1.0, "ship_scale": 1.0, "star_count": 260,
 	},
 	"sfx_volume_db": -4.0,
@@ -65,6 +65,7 @@ const DEFAULT_THEME := {
 		"bullet_lead2": ["#ffe9fb", "#ff62e2", "#9a24ff"],
 		"bullet_harmony": ["#f3ecff", "#a98bff", "#5534d6"],
 		"bullet_player": ["#f0fffb", "#7dffd6", "#18b4ff"],
+		"bullet_power": ["#fffdf0", "#ffd84a", "#ff7a1a"],
 	},
 	"player_laser_colors": {"core_color": "#f4fffd", "inner_color": "#46ffd2", "outer_color": "#2a7bff", "warn_color": "#46ffd2"},
 	"laser_colors": {"core_color": "#fff6fb", "inner_color": "#ff4fa8", "outer_color": "#8a1aff", "warn_color": "#ff3f7f"},
@@ -163,13 +164,11 @@ const DEFAULT_GAMEPLAY := {
 		"minion_contact": 9.6
 	},
 	"weapon": {
-		"_comment": "Space fires only when pressed on the beat grid. rate levels: 0 = 1/4 notes, 1 = 1/8, 2 = 1/16, 3 = 1/32. Upgrades drop from minions.",
+		"_comment": "Space fires only when pressed on the beat grid. rate levels: 0 = 1/4 notes, 1 = 1/8, 2 = 1/16, 3 = 1/32. Upgrades drop from minions. Every power_shot_every on-beat shots in a row raises the power-shot tier (bigger, stronger, pierce from pierce_tier); one off-beat press resets it.",
 		"start_rate_level": 0,
 		"shot_speed": 640,
 		"shot_radius": 5,
 		"base_damage": 1.0,
-		"combo_bonus_at": 8,
-		"combo_bonus": 1.5,
 		"split_spread_deg": 8,
 		"max_levels": {
 			"rate": 3,
@@ -179,10 +178,15 @@ const DEFAULT_GAMEPLAY := {
 			"pierce": 1
 		},
 		"power_per_level": 0.5,
-		"speed_per_level": 0.25
+		"speed_per_level": 0.25,
+		"power_shot_every": 16,
+		"power_shot_max_tier": 4,
+		"power_shot_damage_per_tier": 0.5,
+		"power_shot_size_per_tier": 0.35,
+		"power_shot_pierce_tier": 3
 	},
 	"minions": {
-		"_comment": "Little aliens launched from the boss's claws on bar downbeats. They shoot on the beat and drop weapon upgrades.",
+		"_comment": "Little aliens launched from the boss's claws on bar downbeats. They shoot on the beat and drop weapon upgrades. HP and speed start low and grow with song progress AND with your weapon upgrades, so getting stronger doesn't trivialise them.",
 		"every_bars": {
 			"easy": 4,
 			"normal": 3,
@@ -200,7 +204,14 @@ const DEFAULT_GAMEPLAY := {
 		},
 		"drop_chance": 0.65,
 		"speed": 70,
-		"score": 200
+		"score": 200,
+		"start_hp_mult": 0.667,
+		"hp_growth_by_song_end": 0.8,
+		"hp_growth_per_upgrade": 0.12,
+		"speed_growth_by_song_end": 0.35,
+		"speed_growth_per_upgrade": 0.04,
+		"max_hp_mult": 3.0,
+		"max_speed_mult": 1.8
 	},
 	"boss": {
 		"name": "HIVE OVERMIND",
@@ -230,7 +241,32 @@ const DEFAULT_GAMEPLAY := {
 			"rain",
 			"swarm",
 			"spiral"
-		]
+		],
+		"rain": {
+			"_comment": "METEOR RAIN: rows of orbs fall from the top with one safe gap. The gap drifts at gap_speed_px per second (well under the ship's 300 px/s), starts above the ship and zigzags between the walls.",
+			"rows_per_beat": {
+				"easy": 1,
+				"normal": 2,
+				"hard": 2
+			},
+			"gap_px": {
+				"easy": 230,
+				"normal": 185,
+				"hard": 160
+			},
+			"gap_speed_px": {
+				"easy": 110,
+				"normal": 140,
+				"hard": 170
+			},
+			"zigzag_every_rows": {
+				"easy": 3,
+				"normal": 4,
+				"hard": 3
+			},
+			"orb_spacing_px": 58,
+			"fall_speed": 230
+		}
 	},
 	"lane": {
 		"_comment": "Pressing A S D F with no note in its window locks all four lanes for this many beats (stops button-mashing for power-ups).",

@@ -48,6 +48,7 @@ Any resolution works: images are stretched to the slot's size in game pixels, so
 | `bullet_lead` | 32×32 | 16, 16 | Lead melody bullet. |
 | `bullet_lead2` | 32×32 | 16, 16 | Lead bullet in spiral sections. |
 | `bullet_harmony` | 32×32 | 16, 16 | Bullet for other melodic parts. |
+| `bullet_power` | power shot (streak tier 1+) |
 | `bullet_player` | 32×32 | 16, 16 | Your shots (sprite style only; energy style uses the shader). |
 | `minion` | 64×64 | 32, 28 | Little alien minion. Anchor = its centre / hitbox. |
 | `pickup_rate` | 36×36 | 18, 18 | Weapon drop: fire on finer notes (1/4 -> 1/8 -> 1/16 -> 1/32). |
